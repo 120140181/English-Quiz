@@ -22,8 +22,8 @@ const CLASS_OPTIONS = [
   'IX C'
 ];
 
-const DEFAULT_TEACHER_USERNAME = process.env.TEACHER_USERNAME || 'yuliatin';
-const DEFAULT_TEACHER_PASSWORD = process.env.TEACHER_PASSWORD || 'aanayaz444';
+const DEFAULT_TEACHER_USERNAME = process.env.TEACHER_USERNAME || 'guru';
+const DEFAULT_TEACHER_PASSWORD = process.env.TEACHER_PASSWORD;
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -39,6 +39,11 @@ function verifyPassword(password, salt, passwordHash) {
 async function ensureTeacherAccount() {
   const result = await query('SELECT username FROM teachers WHERE username = $1', [DEFAULT_TEACHER_USERNAME]);
   if (result.rowCount > 0) {
+    return;
+  }
+
+  if (!DEFAULT_TEACHER_PASSWORD) {
+    console.error('TEACHER_PASSWORD belum di-set. Akun guru tidak dapat dibuat.');
     return;
   }
 
