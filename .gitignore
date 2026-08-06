@@ -1,5 +1,6 @@
 node_modules/
 .env
-.env.example
 .DS_Store
-data/
+data/questions.json
+data/results.json
+data/teacher.json

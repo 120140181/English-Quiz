@@ -2,8 +2,9 @@ const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 const session = require('express-session');
+const pgSession = require('connect-pg-simple')(session);
 const seedQuestions = require('./data/seed-questions');
-const { query, initDb } = require('./db');
+const { query, initDb, pool } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -318,310 +319,347 @@ function buildQuestionFromForm(body, existingId) {
   };
 }
 
-(async () => {
-  await ensureDataStores();
+let dbReady = false;
+let dbReadyPromise = null;
 
-  app.set('view engine', 'ejs');
-  app.set('views', path.join(__dirname, 'views'));
-
-  app.use(express.urlencoded({ extended: true }));
-  app.use(express.static(path.join(__dirname, 'public')));
-  app.use(
-    session({
-      secret: process.env.SESSION_SECRET || 'web-quiz-secret',
-      resave: false,
-      saveUninitialized: false
-    })
-  );
-
-  app.use((req, res, next) => {
-    res.locals.flash = req.session.flash || null;
-    res.locals.teacher = req.session.teacher || null;
-    res.locals.maxQuestions = MAX_QUESTIONS_PER_SESSION;
-    req.session.flash = null;
-    next();
-  });
-
-  app.get('/', async (req, res) => {
-    const questions = await loadQuestions();
-    const results = await loadResults();
-
-    res.render('index', {
-      title: 'Web Quiz Bahasa Inggris SMP',
-      classOptions: CLASS_OPTIONS,
-      questionCount: questions.length,
-      resultCount: results.length,
-      pageScript: null
-    });
-  });
-
-  app.get('/student', (req, res) => {
-    res.render('student/start', {
-      title: 'Mulai Quiz Siswa',
-      classOptions: CLASS_OPTIONS,
-      pageScript: null
-    });
-  });
-
-  app.post('/student/start', async (req, res) => {
-    const studentName = sanitizeInput(req.body.studentName);
-    const className = sanitizeInput(req.body.className);
-
-    if (!studentName || !className) {
-      setFlash(req, 'danger', 'Isi nama siswa dan kelas terlebih dahulu.');
-      return res.redirect('/student');
+function ensureDbReady() {
+  if (!dbReady) {
+    if (!dbReadyPromise) {
+      dbReadyPromise = ensureDataStores().then(() => {
+        dbReady = true;
+      });
     }
+    return dbReadyPromise;
+  }
+  return Promise.resolve();
+}
 
-    const sessionQuestionCount = await createQuizSession(req, studentName, className);
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
 
-    if (sessionQuestionCount === 0) {
-      setFlash(req, 'warning', 'Belum ada soal tersedia. Guru perlu menambahkan soal dulu.');
-      return res.redirect('/student');
-    }
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname, 'public')));
 
-    return res.redirect('/student/quiz');
+app.use((req, res, next) => {
+  ensureDbReady().then(() => next()).catch((error) => {
+    console.error('Gagal menginisialisasi database:', error);
+    res.status(500).send('Database tidak tersedia. Periksa konfigurasi DATABASE_URL.');
   });
-
-  app.get('/student/quiz', async (req, res) => {
-    const activeQuiz = await getActiveQuiz(req);
-
-    if (!activeQuiz) {
-      setFlash(req, 'warning', 'Mulai quiz dari halaman siswa terlebih dahulu.');
-      return res.redirect('/student');
-    }
-
-    const totalQuestions = activeQuiz.quiz.questionIds.length;
-
-    res.render('student/quiz', {
-      title: 'Quiz Berlangsung',
-      quiz: activeQuiz.quiz,
-      question: activeQuiz.question,
-      currentIndex: activeQuiz.quiz.currentIndex,
-      totalQuestions,
-      currentScore: activeQuiz.quiz.score,
-      pageScript: '/js/student.js'
-    });
-  });
-
-  app.post('/student/quiz/answer', async (req, res) => {
-    const activeQuiz = await getActiveQuiz(req);
-
-    if (!activeQuiz) {
-      setFlash(req, 'warning', 'Sesi quiz sudah berakhir.');
-      return res.redirect('/student');
-    }
-
-    const selectedAnswer = sanitizeInput(req.body.selectedAnswer).toUpperCase();
-    const { quiz, question } = activeQuiz;
-
-    quiz.answers.push({
-      questionId: question.id,
-      selectedAnswer,
-      correctAnswer: question.correctAnswer,
-      isCorrect: selectedAnswer === question.correctAnswer
-    });
-
-    if (selectedAnswer === question.correctAnswer) {
-      quiz.score += 1;
-    }
-
-    quiz.currentIndex += 1;
-
-    if (quiz.currentIndex >= quiz.questionIds.length) {
-      const summary = {
-        id: quiz.id,
-        studentName: quiz.studentName,
-        className: quiz.className,
-        participantLabel: quiz.participantLabel,
-        correctCount: quiz.score,
-        totalQuestions: quiz.questionIds.length,
-        percentage: quiz.questionIds.length ? Math.round((quiz.score / quiz.questionIds.length) * 100) : 0,
-        startedAt: quiz.startedAt,
-        finishedAt: new Date().toISOString(),
-        answers: quiz.answers
-      };
-
-      await insertResult(summary);
-
-      req.session.quizResult = summary;
-      req.session.quiz = null;
-
-      return res.redirect('/student/result');
-    }
-
-    return res.redirect('/student/quiz');
-  });
-
-  app.get('/student/result', async (req, res) => {
-    const result = req.session.quizResult;
-
-    if (!result) {
-      setFlash(req, 'info', 'Belum ada hasil quiz yang bisa ditampilkan.');
-      return res.redirect('/student');
-    }
-
-    const questions = await loadQuestions();
-    const answerDetails = result.answers.map((answer) => {
-      const question = questions.find((item) => item.id === answer.questionId);
-      return {
-        prompt: question ? question.prompt : 'Soal tidak ditemukan',
-        selectedAnswer: answer.selectedAnswer || '-',
-        correctAnswer: answer.correctAnswer,
-        isCorrect: answer.isCorrect
-      };
-    });
-
-    res.render('student/result', {
-      title: 'Hasil Quiz',
-      result,
-      answerDetails,
-      ranking: buildLeaderboard(await loadResults()),
-      pageScript: null
-    });
-  });
-
-  app.get('/api/leaderboard/live', async (req, res) => {
-    const results = await loadResults();
-    res.json({
-      updatedAt: new Date().toISOString(),
-      ranking: buildLeaderboard(results)
-    });
-  });
-
-  app.get('/teacher/login', (req, res) => {
-    res.render('teacher/login', {
-      title: 'Login Guru',
-      pageScript: null
-    });
-  });
-
-  app.post('/teacher/login', async (req, res) => {
-    const username = sanitizeInput(req.body.username);
-    const password = sanitizeInput(req.body.password);
-    const teacher = await getTeacherAccount();
-
-    if (!teacher || username !== teacher.username || !verifyPassword(password, teacher.salt, teacher.passwordHash)) {
-      setFlash(req, 'danger', 'Username atau password guru tidak cocok.');
-      return res.redirect('/teacher/login');
-    }
-
-    req.session.teacher = { username: teacher.username };
-    setFlash(req, 'success', 'Berhasil login sebagai guru.');
-    return res.redirect('/teacher');
-  });
-
-  app.post('/teacher/logout', requireTeacher, (req, res) => {
-    req.session.teacher = null;
-    setFlash(req, 'info', 'Anda sudah keluar dari akun guru.');
-    return res.redirect('/');
-  });
-
-  app.post('/teacher/ranking/reset', requireTeacher, async (req, res) => {
-    await resetResults();
-    req.session.quizResult = null;
-    setFlash(req, 'success', 'Ranking berhasil direset.');
-    return res.redirect('/teacher');
-  });
-
-  app.get('/teacher', requireTeacher, async (req, res) => {
-    const questions = await loadQuestions();
-    const results = await loadResults();
-    const leaderboard = buildLeaderboard(results);
-    const recentResults = results.slice(0, 12).map((attempt) => ({
-      ...attempt,
-      displayName: attempt.participantLabel || getParticipantLabel(attempt.studentName, attempt.className || attempt.groupName),
-      finishedLabel: formatDateTime(attempt.finishedAt)
-    }));
-
-    res.render('teacher/dashboard', {
-      title: 'Dashboard Guru',
-      questions,
-      results: recentResults,
-      leaderboard,
-      pageScript: null
-    });
-  });
-
-  app.get('/teacher/questions/new', requireTeacher, (req, res) => {
-    res.render('teacher/question-form', {
-      title: 'Tambah Soal',
-      question: buildQuestionFromForm({}, null),
-      mode: 'create',
-      pageScript: null
-    });
-  });
-
-  app.post('/teacher/questions/new', requireTeacher, async (req, res) => {
-    const question = buildQuestionFromForm(req.body, null);
-
-    if (!question.prompt || question.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(question.correctAnswer)) {
-      setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
-      return res.redirect('/teacher/questions/new');
-    }
-
-    await insertQuestion(question);
-
-    setFlash(req, 'success', 'Soal berhasil ditambahkan.');
-    return res.redirect('/teacher');
-  });
-
-  app.get('/teacher/questions/:id/edit', requireTeacher, async (req, res) => {
-    const questions = await loadQuestions();
-    const question = questions.find((item) => item.id === req.params.id);
-
-    if (!question) {
-      setFlash(req, 'warning', 'Soal tidak ditemukan.');
-      return res.redirect('/teacher');
-    }
-
-    res.render('teacher/question-form', {
-      title: 'Edit Soal',
-      question,
-      mode: 'edit',
-      pageScript: null
-    });
-  });
-
-  app.post('/teacher/questions/:id/edit', requireTeacher, async (req, res) => {
-    const updatedQuestion = buildQuestionFromForm(req.body, req.params.id);
-
-    if (!updatedQuestion.prompt || updatedQuestion.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(updatedQuestion.correctAnswer)) {
-      setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
-      return res.redirect(`/teacher/questions/${req.params.id}/edit`);
-    }
-
-    const questions = await loadQuestions();
-    const questionExists = questions.some((item) => item.id === req.params.id);
-
-    if (!questionExists) {
-      setFlash(req, 'warning', 'Soal yang ingin diperbarui tidak ditemukan.');
-      return res.redirect('/teacher');
-    }
-
-    await updateQuestion(updatedQuestion);
-
-    setFlash(req, 'success', 'Soal berhasil diperbarui.');
-    return res.redirect('/teacher');
-  });
-
-  app.post('/teacher/questions/:id/delete', requireTeacher, async (req, res) => {
-    const questions = await loadQuestions();
-    const questionExists = questions.some((item) => item.id === req.params.id);
-
-    if (!questionExists) {
-      setFlash(req, 'warning', 'Soal yang ingin dihapus tidak ditemukan.');
-      return res.redirect('/teacher');
-    }
-
-    await deleteQuestionById(req.params.id);
-    setFlash(req, 'success', 'Soal berhasil dihapus.');
-    return res.redirect('/teacher');
-  });
-
-  app.listen(PORT, () => {
-    console.log(`Web quiz SMP berjalan di http://localhost:${PORT}`);
-  });
-})().catch((error) => {
-  console.error('Gagal menginisialisasi database:', error);
-  process.exit(1);
 });
+
+app.use(
+  session({
+    store: new pgSession({
+      pool,
+      tableName: 'session',
+      createTableIfMissing: true
+    }),
+    secret: process.env.SESSION_SECRET || 'web-quiz-secret',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+      httpOnly: true,
+      sameSite: 'lax'
+    }
+  })
+);
+
+app.use((req, res, next) => {
+  res.locals.flash = req.session.flash || null;
+  res.locals.teacher = req.session.teacher || null;
+  res.locals.maxQuestions = MAX_QUESTIONS_PER_SESSION;
+  req.session.flash = null;
+  next();
+});
+
+app.get('/', async (req, res) => {
+  const questions = await loadQuestions();
+  const results = await loadResults();
+
+  res.render('index', {
+    title: 'Web Quiz Bahasa Inggris SMP',
+    classOptions: CLASS_OPTIONS,
+    questionCount: questions.length,
+    resultCount: results.length,
+    pageScript: null
+  });
+});
+
+app.get('/student', (req, res) => {
+  res.render('student/start', {
+    title: 'Mulai Quiz Siswa',
+    classOptions: CLASS_OPTIONS,
+    pageScript: null
+  });
+});
+
+app.post('/student/start', async (req, res) => {
+  const studentName = sanitizeInput(req.body.studentName);
+  const className = sanitizeInput(req.body.className);
+
+  if (!studentName || !className) {
+    setFlash(req, 'danger', 'Isi nama siswa dan kelas terlebih dahulu.');
+    return res.redirect('/student');
+  }
+
+  const sessionQuestionCount = await createQuizSession(req, studentName, className);
+
+  if (sessionQuestionCount === 0) {
+    setFlash(req, 'warning', 'Belum ada soal tersedia. Guru perlu menambahkan soal dulu.');
+    return res.redirect('/student');
+  }
+
+  return res.redirect('/student/quiz');
+});
+
+app.get('/student/quiz', async (req, res) => {
+  const activeQuiz = await getActiveQuiz(req);
+
+  if (!activeQuiz) {
+    setFlash(req, 'warning', 'Mulai quiz dari halaman siswa terlebih dahulu.');
+    return res.redirect('/student');
+  }
+
+  const totalQuestions = activeQuiz.quiz.questionIds.length;
+
+  res.render('student/quiz', {
+    title: 'Quiz Berlangsung',
+    quiz: activeQuiz.quiz,
+    question: activeQuiz.question,
+    currentIndex: activeQuiz.quiz.currentIndex,
+    totalQuestions,
+    currentScore: activeQuiz.quiz.score,
+    pageScript: '/js/student.js'
+  });
+});
+
+app.post('/student/quiz/answer', async (req, res) => {
+  const activeQuiz = await getActiveQuiz(req);
+
+  if (!activeQuiz) {
+    setFlash(req, 'warning', 'Sesi quiz sudah berakhir.');
+    return res.redirect('/student');
+  }
+
+  const selectedAnswer = sanitizeInput(req.body.selectedAnswer).toUpperCase();
+  const { quiz, question } = activeQuiz;
+
+  quiz.answers.push({
+    questionId: question.id,
+    selectedAnswer,
+    correctAnswer: question.correctAnswer,
+    isCorrect: selectedAnswer === question.correctAnswer
+  });
+
+  if (selectedAnswer === question.correctAnswer) {
+    quiz.score += 1;
+  }
+
+  quiz.currentIndex += 1;
+
+  if (quiz.currentIndex >= quiz.questionIds.length) {
+    const summary = {
+      id: quiz.id,
+      studentName: quiz.studentName,
+      className: quiz.className,
+      participantLabel: quiz.participantLabel,
+      correctCount: quiz.score,
+      totalQuestions: quiz.questionIds.length,
+      percentage: quiz.questionIds.length ? Math.round((quiz.score / quiz.questionIds.length) * 100) : 0,
+      startedAt: quiz.startedAt,
+      finishedAt: new Date().toISOString(),
+      answers: quiz.answers
+    };
+
+    await insertResult(summary);
+
+    req.session.quizResult = summary;
+    req.session.quiz = null;
+
+    return res.redirect('/student/result');
+  }
+
+  return res.redirect('/student/quiz');
+});
+
+app.get('/student/result', async (req, res) => {
+  const result = req.session.quizResult;
+
+  if (!result) {
+    setFlash(req, 'info', 'Belum ada hasil quiz yang bisa ditampilkan.');
+    return res.redirect('/student');
+  }
+
+  const questions = await loadQuestions();
+  const answerDetails = result.answers.map((answer) => {
+    const question = questions.find((item) => item.id === answer.questionId);
+    return {
+      prompt: question ? question.prompt : 'Soal tidak ditemukan',
+      selectedAnswer: answer.selectedAnswer || '-',
+      correctAnswer: answer.correctAnswer,
+      isCorrect: answer.isCorrect
+    };
+  });
+
+  res.render('student/result', {
+    title: 'Hasil Quiz',
+    result,
+    answerDetails,
+    ranking: buildLeaderboard(await loadResults()),
+    pageScript: null
+  });
+});
+
+app.get('/api/leaderboard/live', async (req, res) => {
+  const results = await loadResults();
+  res.json({
+    updatedAt: new Date().toISOString(),
+    ranking: buildLeaderboard(results)
+  });
+});
+
+app.get('/teacher/login', (req, res) => {
+  res.render('teacher/login', {
+    title: 'Login Guru',
+    pageScript: null
+  });
+});
+
+app.post('/teacher/login', async (req, res) => {
+  const username = sanitizeInput(req.body.username);
+  const password = sanitizeInput(req.body.password);
+  const teacher = await getTeacherAccount();
+
+  if (!teacher || username !== teacher.username || !verifyPassword(password, teacher.salt, teacher.passwordHash)) {
+    setFlash(req, 'danger', 'Username atau password guru tidak cocok.');
+    return res.redirect('/teacher/login');
+  }
+
+  req.session.teacher = { username: teacher.username };
+  setFlash(req, 'success', 'Berhasil login sebagai guru.');
+  return res.redirect('/teacher');
+});
+
+app.post('/teacher/logout', requireTeacher, (req, res) => {
+  req.session.teacher = null;
+  setFlash(req, 'info', 'Anda sudah keluar dari akun guru.');
+  return res.redirect('/');
+});
+
+app.post('/teacher/ranking/reset', requireTeacher, async (req, res) => {
+  await resetResults();
+  req.session.quizResult = null;
+  setFlash(req, 'success', 'Ranking berhasil direset.');
+  return res.redirect('/teacher');
+});
+
+app.get('/teacher', requireTeacher, async (req, res) => {
+  const questions = await loadQuestions();
+  const results = await loadResults();
+  const leaderboard = buildLeaderboard(results);
+  const recentResults = results.slice(0, 12).map((attempt) => ({
+    ...attempt,
+    displayName: attempt.participantLabel || getParticipantLabel(attempt.studentName, attempt.className || attempt.groupName),
+    finishedLabel: formatDateTime(attempt.finishedAt)
+  }));
+
+  res.render('teacher/dashboard', {
+    title: 'Dashboard Guru',
+    questions,
+    results: recentResults,
+    leaderboard,
+    pageScript: null
+  });
+});
+
+app.get('/teacher/questions/new', requireTeacher, (req, res) => {
+  res.render('teacher/question-form', {
+    title: 'Tambah Soal',
+    question: buildQuestionFromForm({}, null),
+    mode: 'create',
+    pageScript: null
+  });
+});
+
+app.post('/teacher/questions/new', requireTeacher, async (req, res) => {
+  const question = buildQuestionFromForm(req.body, null);
+
+  if (!question.prompt || question.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(question.correctAnswer)) {
+    setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
+    return res.redirect('/teacher/questions/new');
+  }
+
+  await insertQuestion(question);
+
+  setFlash(req, 'success', 'Soal berhasil ditambahkan.');
+  return res.redirect('/teacher');
+});
+
+app.get('/teacher/questions/:id/edit', requireTeacher, async (req, res) => {
+  const questions = await loadQuestions();
+  const question = questions.find((item) => item.id === req.params.id);
+
+  if (!question) {
+    setFlash(req, 'warning', 'Soal tidak ditemukan.');
+    return res.redirect('/teacher');
+  }
+
+  res.render('teacher/question-form', {
+    title: 'Edit Soal',
+    question,
+    mode: 'edit',
+    pageScript: null
+  });
+});
+
+app.post('/teacher/questions/:id/edit', requireTeacher, async (req, res) => {
+  const updatedQuestion = buildQuestionFromForm(req.body, req.params.id);
+
+  if (!updatedQuestion.prompt || updatedQuestion.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(updatedQuestion.correctAnswer)) {
+    setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
+    return res.redirect(`/teacher/questions/${req.params.id}/edit`);
+  }
+
+  const questions = await loadQuestions();
+  const questionExists = questions.some((item) => item.id === req.params.id);
+
+  if (!questionExists) {
+    setFlash(req, 'warning', 'Soal yang ingin diperbarui tidak ditemukan.');
+    return res.redirect('/teacher');
+  }
+
+  await updateQuestion(updatedQuestion);
+
+  setFlash(req, 'success', 'Soal berhasil diperbarui.');
+  return res.redirect('/teacher');
+});
+
+app.post('/teacher/questions/:id/delete', requireTeacher, async (req, res) => {
+  const questions = await loadQuestions();
+  const questionExists = questions.some((item) => item.id === req.params.id);
+
+  if (!questionExists) {
+    setFlash(req, 'warning', 'Soal yang ingin dihapus tidak ditemukan.');
+    return res.redirect('/teacher');
+  }
+
+  await deleteQuestionById(req.params.id);
+  setFlash(req, 'success', 'Soal berhasil dihapus.');
+  return res.redirect('/teacher');
+});
+
+if (process.env.VERCEL) {
+  module.exports = app;
+} else {
+  ensureDataStores()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Web quiz SMP berjalan di http://localhost:${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error('Gagal menginisialisasi database:', error);
+      process.exit(1);
+    });
+}
