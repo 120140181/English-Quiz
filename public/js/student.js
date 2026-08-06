@@ -4,36 +4,132 @@ document.addEventListener('DOMContentLoaded', () => {
   const countdown = document.querySelector('[data-countdown]');
   const progressFill = document.querySelector('[data-progress-fill]');
   const answerCards = document.querySelectorAll('[data-answer]');
+  const submitBtn = document.querySelector('[data-submit-answer]');
   const rankingPanel = document.querySelector('[data-live-ranking]');
   const rankingStatus = document.querySelector('[data-ranking-status]');
+
+// ===== Quiz "lock" mode =====
+  // While a quiz is active, hide the main navbar and warn the student
+  // if they try to leave the quiz (e.g. pressing the back button).
+  // NOTE: Because each question uses a full-page form submit, we must
+  // NOT show the leave-confirmation on those intentional navigations.
+  const body = document.body;
+  const isQuizLocked = Boolean(form);
+
+  if (isQuizLocked) {
+    body.classList.add('quiz-lock');
+
+    // Warn when the student tries to go Back / reload, but ONLY for
+    // actual attempts to leave the quiz — not when submitting an answer.
+    window.addEventListener('beforeunload', (event) => {
+      const viaSubmit = sessionStorage.getItem('quiz-submitting') === '1';
+      if (viaSubmit) return; // allow normal answer submission to proceed
+      event.preventDefault();
+      event.returnValue = '';
+    });
+
+    // Mark that we are submitting an answer (intentional navigation),
+    // so beforeunload doesn't block the full-page form POST on next question.
+    if (form) {
+      form.addEventListener('submit', () => {
+        sessionStorage.setItem('quiz-submitting', '1');
+      });
+    }
+  }
 
   if (progressFill) {
     progressFill.style.transition = 'width 0.5s ease';
   }
 
+  // ===== Question fade-in on every load (including question changes) =====
+  const sessionCard = document.querySelector('.quiz-session');
+  if (sessionCard) {
+    setTimeout(() => sessionCard.classList.add('is-in'), 50);
+  }
+
+  // ===== Ready-Set-Go countdown ONLY on the first question =====
+  const countdownOverlay = document.querySelector('[data-countdown-overlay]');
+  const countdownLabel = document.querySelector('[data-countdown-label]');
+  const countdownNumber = document.querySelector('[data-countdown-number]');
+  let quizUnlocked = Boolean(countdownOverlay) === false; // unlocked if no countdown
+
+  const startQuizCountdown = () => {
+    if (!countdownOverlay) return;
+
+    // Lock interaction while countdown is running
+    const block = (done) => {
+      [...answerCards].forEach((card) => (card.style.pointerEvents = done ? '' : 'none'));
+      if (submitBtn) submitBtn.disabled = true;
+    };
+    block(false);
+
+    countdownOverlay.classList.add('is-active');
+    let count = 3;
+    const labels = ['READY?', 'SET?', 'GO!!'];
+    countdownLabel.textContent = labels[0];
+    countdownNumber.textContent = '3';
+    countdownNumber.classList.remove('is-go');
+
+    const tick = () => {
+      count -= 1;
+      if (count > 0) {
+        countdownLabel.textContent = labels[3 - count];
+        countdownNumber.textContent = String(count);
+        countdownNumber.classList.remove('is-go');
+        setTimeout(tick, 700);
+      } else {
+        // GO!
+        countdownLabel.textContent = 'GO!!';
+        countdownNumber.textContent = 'GO';
+        countdownNumber.classList.add('is-go');
+        setTimeout(() => {
+          countdownOverlay.classList.remove('is-active');
+          block(true);
+          quizUnlocked = true;
+          if (countdown && window.quizTimerStart) {
+            // start the question timer now that countdown is done
+            window.quizTimerStart();
+          }
+        }, 600);
+      }
+    };
+    setTimeout(tick, 700);
+  };
+
+  // Expose a hook so the question countdown can be started after "GO"
+  window.quizTimerStart = null;
+
   if (form && countdown) {
-    let secondsLeft = Number(countdown.dataset.seconds || 15);
+    const secondsPerQuestion = Number(countdown.dataset.seconds || 20);
     const timerLabel = countdown.querySelector('.timer-value') || countdown;
 
-    const renderCountdown = () => {
-      timerLabel.textContent = `${secondsLeft} detik`;
-      countdown.classList.toggle('is-urgent', secondsLeft <= 5);
-    };
-
-    renderCountdown();
-
-    const timer = window.setInterval(() => {
-      secondsLeft -= 1;
+    const startQuestionTimer = () => {
+      let secondsLeft = secondsPerQuestion;
+      const renderCountdown = () => {
+        timerLabel.textContent = `${secondsLeft} detik`;
+        countdown.classList.toggle('is-urgent', secondsLeft <= 5);
+      };
       renderCountdown();
 
-      if (secondsLeft <= 0) {
-        window.clearInterval(timer);
-        if (answerInput && !answerInput.value) {
-          answerInput.value = '';
+      const timer = window.setInterval(() => {
+        secondsLeft -= 1;
+        renderCountdown();
+        if (secondsLeft <= 0) {
+          window.clearInterval(timer);
+          if (quizUnlocked) {
+            // mark as submitting so beforeunload doesn't prompt
+            sessionStorage.setItem('quiz-submitting', '1');
+            if (answerInput && !answerInput.value) {
+              answerInput.value = '';
+            }
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+          }
         }
-        form.requestSubmit ? form.requestSubmit() : form.submit();
-      }
-    }, 1000);
+      }, 1000);
+    };
+
+    window.quizTimerStart = startQuestionTimer;
+    startQuizCountdown();
   }
 
   const renderRanking = (ranking) => {
@@ -94,6 +190,80 @@ document.addEventListener('DOMContentLoaded', () => {
     window.setInterval(fetchRanking, 3000);
   }
 
+  // Progress ring animation for result page
+  const ringWrap = document.querySelector('[data-ring]');
+  if (ringWrap) {
+    const bar = ringWrap.querySelector('[data-ring-bar]');
+    const valueEl = ringWrap.querySelector('[data-ring-value]');
+    const target = Number(ringWrap.dataset.value || 0);
+    const size = Number(ringWrap.dataset.size || 128);
+    const r = 54;
+    const circumference = 2 * Math.PI * r;
+
+    if (bar) {
+      bar.style.strokeDasharray = circumference;
+      bar.style.strokeDashoffset = circumference;
+    }
+
+    const animateRing = (ts) => {
+      let start = null;
+      const step = (time) => {
+        if (!start) start = time;
+        const progress = Math.min((time - start) / 1200, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(eased * target);
+        if (valueEl) valueEl.textContent = current + '%';
+        if (bar) bar.style.strokeDashoffset = circumference * (1 - (eased * target) / 100);
+        if (progress < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+
+    // Trigger once visible
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            animateRing();
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.4 });
+      io.observe(ringWrap);
+    } else {
+      animateRing();
+    }
+
+    // Pixel (square) confetti celebration for good scores
+    const PIXEL_COLORS = ['#7c3aed', '#ec4899', '#22d3ee', '#fbbf24', '#34d399'];
+    const fireConfetti = () => {
+      if (typeof confetti === 'undefined' || target < 60) return;
+      const duration = 2500;
+      const end = Date.now() + duration;
+      const burst = (x) => {
+        confetti({
+          particleCount: 6,
+          angle: x === 0 ? 60 : 120,
+          spread: 60,
+          startVelocity: 42,
+          gravity: 0.7,
+          scalar: 1.1,
+          ticks: 180,
+          shapes: ['square'],
+          colors: PIXEL_COLORS,
+          origin: { x, y: 0.7 },
+          disableForReducedMotion: true
+        });
+      };
+      (function frame() {
+        burst(0);
+        burst(1);
+        if (Date.now() < end) requestAnimationFrame(frame);
+      })();
+    };
+    fireConfetti();
+  }
+
   answerCards.forEach((card) => {
     card.addEventListener('click', () => {
       if (answerInput) {
@@ -103,8 +273,9 @@ document.addEventListener('DOMContentLoaded', () => {
       answerCards.forEach((item) => item.classList.remove('is-active'));
       card.classList.add('is-active');
 
-      if (form) {
-        form.requestSubmit ? form.requestSubmit() : form.submit();
+      // Enable the submit button once an answer is selected
+      if (submitBtn) {
+        submitBtn.disabled = false;
       }
     });
   });

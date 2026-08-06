@@ -1,3 +1,4 @@
+require('dotenv').config();
 const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
@@ -200,6 +201,16 @@ function requireTeacher(req, res, next) {
   return next();
 }
 
+// Block logged-in teachers from entering the student area (quiz pages).
+function blockTeacherFromStudent(req, res, next) {
+  if (req.session.teacher) {
+    setFlash(req, 'warning', 'Guru tidak dapat mengakses halaman siswa. Gunakan Dashboard untuk mengelola kuis.');
+    return res.redirect('/teacher');
+  }
+
+  return next();
+}
+
 function sanitizeInput(value) {
   return String(value || '').trim();
 }
@@ -378,12 +389,21 @@ app.use((req, res, next) => {
   next();
 });
 
+// Never cache pages so the Back button cannot reveal protected pages
+// (e.g. dashboard) after the teacher logs out.
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  next();
+});
+
 app.get('/', async (req, res) => {
   const questions = await loadQuestions();
-  const results = await loadResults();
+const results = await loadResults();
 
   res.render('index', {
-    title: 'Web Quiz Bahasa Inggris SMP',
+    title: 'English Quiz',
     classOptions: CLASS_OPTIONS,
     questionCount: questions.length,
     resultCount: results.length,
@@ -392,6 +412,10 @@ app.get('/', async (req, res) => {
 });
 
 app.get('/student', (req, res) => {
+  if (req.session.teacher) {
+    setFlash(req, 'warning', 'Guru tidak dapat mengakses halaman siswa. Gunakan Dashboard untuk mengelola kuis.');
+    return res.redirect('/teacher');
+  }
   res.render('student/start', {
     title: 'Mulai Quiz Siswa',
     classOptions: CLASS_OPTIONS,
@@ -400,6 +424,11 @@ app.get('/student', (req, res) => {
 });
 
 app.post('/student/start', async (req, res) => {
+  if (req.session.teacher) {
+    setFlash(req, 'warning', 'Guru tidak dapat mengakses halaman siswa. Gunakan Dashboard untuk mengelola kuis.');
+    return res.redirect('/teacher');
+  }
+
   const studentName = sanitizeInput(req.body.studentName);
   const className = sanitizeInput(req.body.className);
 
@@ -418,7 +447,7 @@ app.post('/student/start', async (req, res) => {
   return res.redirect('/student/quiz');
 });
 
-app.get('/student/quiz', async (req, res) => {
+app.get('/student/quiz', blockTeacherFromStudent, async (req, res) => {
   const activeQuiz = await getActiveQuiz(req);
 
   if (!activeQuiz) {
@@ -439,7 +468,7 @@ app.get('/student/quiz', async (req, res) => {
   });
 });
 
-app.post('/student/quiz/answer', async (req, res) => {
+app.post('/student/quiz/answer', blockTeacherFromStudent, async (req, res) => {
   const activeQuiz = await getActiveQuiz(req);
 
   if (!activeQuiz) {

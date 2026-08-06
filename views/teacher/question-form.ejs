@@ -5,9 +5,9 @@
       <div class="teacher-login-header p-4 p-md-5 text-white">
         <span class="eyebrow eyebrow-light"><%= mode === 'create' ? 'Tambah Soal' : 'Edit Soal' %></span>
         <h1 class="h2 fw-bold mt-3 mb-2"><%= title %></h1>
-        <p class="mb-0 text-white-50">Semua soal disimpan lokal dan bisa diganti oleh guru kapan saja.</p>
+        <p class="mb-0 text-white-50">Isi form di bawah untuk menambah amunisi bank soal — siswa bakal bertemu soal ini di arena.</p>
       </div>
-      <div class="card-body p-4 p-md-5 bg-white">
+      <div class="card-body p-4 p-md-5 form-panel">
         <form action="<%= mode === 'create' ? '/teacher/questions/new' : '/teacher/questions/' + question.id + '/edit' %>" method="post" class="row g-4">
           <div class="col-12">
             <label for="prompt" class="form-label fw-semibold">Teks Soal</label>

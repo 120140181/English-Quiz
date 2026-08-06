@@ -5,11 +5,20 @@
       <div class="row align-items-center g-4">
         <div class="col-lg-8">
           <span class="eyebrow eyebrow-light">Hasil Quiz</span>
-          <h1 class="display-5 fw-bold text-white mt-3"><%= result.studentName %> · <%= result.className %></h1>
-          <p class="text-white-50 mb-0">Sesi selesai. Skor bisa langsung dibandingkan antar kelompok.</p>
+          <h1 class="pixel-display display-5 fw-bold text-white mt-3"><%= result.studentName %> · <%= result.className %></h1>
+          <p class="text-white-50 mb-0">GAME OVER! Terus berlatih biar scoreboard makin tinggi.</p>
         </div>
         <div class="col-lg-4 text-lg-end">
-          <div class="result-score"><%= result.percentage %>%</div>
+          <div class="ring-wrap result-ring" data-ring data-value="<%= result.percentage %>" data-size="128">
+            <svg class="ring-progress" width="128" height="128" viewBox="0 0 128 128">
+              <circle class="ring-track" cx="64" cy="64" r="54"></circle>
+              <circle class="ring-bar" cx="64" cy="64" r="54" data-ring-bar></circle>
+            </svg>
+            <div class="ring-label">
+              <span class="ring-value" data-ring-value>0%</span>
+              <span class="ring-caption">skor</span>
+            </div>
+          </div>
           <div class="text-white-50">Jawaban benar: <%= result.correctCount %> dari <%= result.totalQuestions %></div>
         </div>
       </div>
@@ -18,19 +27,19 @@
     <div class="row g-4 mb-4">
       <div class="col-md-4">
         <div class="stat-box h-100 bg-white shadow-sm">
-          <div class="stat-number text-primary"><%= result.correctCount %></div>
+          <div class="stat-number text-primary" data-count="<%= result.correctCount %>">0</div>
           <div class="stat-label">Benar</div>
         </div>
       </div>
       <div class="col-md-4">
         <div class="stat-box h-100 bg-white shadow-sm">
-          <div class="stat-number text-primary"><%= result.totalQuestions %></div>
+          <div class="stat-number text-primary" data-count="<%= result.totalQuestions %>">0</div>
           <div class="stat-label">Total Soal</div>
         </div>
       </div>
       <div class="col-md-4">
         <div class="stat-box h-100 bg-white shadow-sm">
-          <div class="stat-number text-primary"><%= result.percentage %>%</div>
+          <div class="stat-number text-primary" data-count="<%= result.percentage %>" data-suffix="%">0</div>
           <div class="stat-label">Persentase</div>
         </div>
       </div>
@@ -41,7 +50,7 @@
         <div class="card border-0 shadow-sm h-100">
           <div class="card-body p-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
-              <h2 class="h5 fw-bold mb-0">Ranking Live</h2>
+              <h2 class="h5 fw-bold mb-0">Live Leaderboard</h2>
               <span class="live-badge"><span class="live-dot"></span> live</span>
             </div>
             <div class="small text-muted mb-3" data-ranking-status>Menunggu pembaruan...</div>

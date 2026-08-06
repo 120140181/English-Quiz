@@ -9,28 +9,28 @@
               <div class="h-100 d-flex flex-column justify-content-between">
                 <div>
                   <span class="eyebrow eyebrow-light">Mulai Quiz</span>
-                  <h1 class="auth-title text-white mt-3">Masuk cepat untuk main.</h1>
-                  <p class="text-white-50 mb-0 auth-subtitle">Isi nama dan kelas, lalu lanjut ke ronde 10 soal.</p>
+                  <h1 class="auth-title text-white mt-3">READY<br>PLAYER ONE?</h1>
+                  <p class="text-white-50 mb-0 auth-subtitle">Masukkan nama dan kelas — 10 soal seru udah menunggu!</p>
                 </div>
                 <div class="mt-4">
-                  <div class="small text-white-50 mb-2">Format</div>
+                  <div class="small text-white-50 mb-2">Yang perlu disiapkan</div>
                   <ul class="text-white small ps-3 mb-0 auth-list">
-                    <li>Nama siswa.</li>
-                    <li>Kelas.</li>
-                    <li>10 soal acak per sesi.</li>
+                    <li>Nama panggilan.</li>
+                    <li>Pilih kelas.</li>
+                    <li>Yes! 10 soal acak siap menantangmu.</li>
                   </ul>
                 </div>
               </div>
             </div>
-            <div class="col-lg-7 p-4 p-lg-5 bg-white auth-panel-form">
+            <div class="col-lg-7 p-4 p-lg-5 auth-panel-form">
               <div class="auth-form-header mb-4">
-                <h2 class="h3 fw-bold mb-2">Form Masuk Siswa</h2>
-                <p class="text-muted mb-0">Gunakan nama asli dan kelas agar hasil quiz mudah dibaca di dashboard guru.</p>
+                <h2 class="h3 fw-bold mb-2" style="color:var(--brand-dark)">Form Masuk Siswa</h2>
+                <p class="text-muted mb-0">Pakai nama asli dan kelas, biar hasilmu gampang dikenali di dashboard guru.</p>
               </div>
-              <form action="/student/start" method="post" class="row g-4">
+<form action="/student/start" method="post" class="row g-4" data-student-form>
                 <div class="col-12">
-                  <label for="studentName" class="form-label fw-semibold">Nama Siswa</label>
-                  <input type="text" class="form-control form-control-lg auth-input" id="studentName" name="studentName" placeholder="Contoh: Budi" autocomplete="off">
+                  <label for="studentName" class="form-label fw-semibold">Nama Siswa / Kelompok</label>
+                  <input type="text" class="form-control form-control-lg auth-input" id="studentName" name="studentName" placeholder="Contoh: Budi / Kelompok 1" autocomplete="off">
                 </div>
                 <div class="col-12">
                   <label for="className" class="form-label fw-semibold">Kelas</label>
@@ -50,6 +50,65 @@
         </div>
       </div>
     </div>
-  </div>
 </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.querySelector('[data-student-form]');
+    const nameInput = form ? form.querySelector('#studentName') : null;
+    const classSelect = form ? form.querySelector('#className') : null;
+
+    if (!form) return;
+
+    form.addEventListener('submit', (event) => {
+      const name = nameInput ? nameInput.value.trim() : '';
+      const cls = classSelect ? classSelect.value : '';
+
+      if (!name && !cls) {
+        event.preventDefault();
+        Swal.fire({
+          title: 'Ups!',
+          text: 'Nama dan kelas belum diisi. Yuk lengkapi dulu!',
+          icon: 'warning',
+          confirmButtonText: 'Siap!',
+          confirmButtonColor: '#ec4899',
+          background: 'var(--card-bg)',
+          color: 'var(--brand-text)'
+        });
+        if (nameInput) nameInput.focus();
+        return;
+      }
+
+      if (!name) {
+        event.preventDefault();
+        Swal.fire({
+          title: 'Nama masih kosong',
+          text: 'Tulis dulu nama panggilanmu.',
+          icon: 'warning',
+          confirmButtonText: 'Oke',
+          confirmButtonColor: '#ec4899',
+          background: 'var(--card-bg)',
+          color: 'var(--brand-text)'
+        });
+        if (nameInput) nameInput.focus();
+        return;
+      }
+
+      if (!cls) {
+        event.preventDefault();
+        Swal.fire({
+          title: 'Belum pilih kelas',
+          text: 'Pilih kelasmu dulu di menu dropdown.',
+          icon: 'warning',
+          confirmButtonText: 'Oke',
+          confirmButtonColor: '#ec4899',
+          background: 'var(--card-bg)',
+          color: 'var(--brand-text)'
+        });
+        if (classSelect) classSelect.focus();
+        return;
+      }
+    });
+  });
+</script>
 <%- include('../partials/footer', { pageScript: null }) %>

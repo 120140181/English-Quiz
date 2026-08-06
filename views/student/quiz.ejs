@@ -1,8 +1,8 @@
 <%- include('../partials/head', { title, activePage: 'student' }) %>
-<div class="quiz-session shell-card shadow-lg">
+<div class="quiz-session shell-card shadow-lg p-4 p-md-5 quiz-fade-in">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
-      <div class="text-uppercase small fw-bold text-muted">Quiz Berlangsung</div>
+      <div class="text-uppercase small fw-bold text-muted">Level Sedang Berlangsung</div>
       <h1 class="h3 fw-bold mb-0"><%= quiz.studentName %> <span class="text-muted fw-semibold">· <%= quiz.className %></span></h1>
     </div>
     <div class="text-end">
@@ -11,21 +11,22 @@
     </div>
   </div>
 
-  <div class="progress quiz-progress mb-4" role="progressbar" aria-label="Progress quiz">
-    <div class="progress-bar" data-progress-fill style="width: <%= Math.round((currentIndex / totalQuestions) * 100) %>%"></div>
-  </div>
-
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <div class="question-counter">Soal <%= currentIndex + 1 %> dari <%= totalQuestions %></div>
-    <div class="timer-pill quiz-timer" data-countdown data-seconds="12">
+  <div class="d-flex align-items-center gap-3 mb-4">
+    <div class="flex-shrink-0">
+      <div class="question-counter">Soal <%= currentIndex + 1 %> dari <%= totalQuestions %></div>
+    </div>
+    <div class="progress quiz-progress flex-grow-1" role="progressbar" aria-label="Progress quiz">
+      <div class="progress-bar" data-progress-fill style="width: <%= Math.round((currentIndex / totalQuestions) * 100) %>%"></div>
+    </div>
+    <div class="flex-shrink-0 timer-pill quiz-timer big-timer" data-countdown data-seconds="20">
       <span class="timer-dot"></span>
-      <span class="timer-value">12 detik</span>
+      <span class="timer-value">20 detik</span>
     </div>
   </div>
 
-  <div class="question-panel question-panel-hero mb-4">
+  <div class="question-panel question-panel-hero mb-4" data-question-panel>
     <h2 class="h3 fw-bold mb-3"><%= question.prompt %></h2>
-    <p class="text-muted mb-0">Pilih jawaban yang paling tepat.</p>
+    <p class="text-muted mb-0">Pilih satu jawaban yang menurutmu paling tepat.</p>
   </div>
 
   <form action="/student/quiz/answer" method="post" data-quiz-form>
@@ -41,9 +42,19 @@
       <% }) %>
     </div>
     <div class="d-flex justify-content-between align-items-center mt-4">
-      <span class="text-muted small">Jawaban kosong akan dianggap dilewati jika waktu habis.</span>
-      <button type="submit" class="btn btn-primary px-4">Kirim Jawaban</button>
+      <span class="text-muted small">Pilih satu jawaban dulu, lalu tekan tombol di samping untuk lanjut ke soal berikutnya.</span>
+      <button type="submit" class="btn btn-primary px-4" data-submit-answer disabled>Kirim Jawaban</button>
     </div>
-  </form>
+</form>
 </div>
+
+<% if (currentIndex === 0) { %>
+<!-- Ready Set Go countdown overlay only on the first question -->
+<div class="countdown-overlay" data-countdown-overlay>
+  <div class="countdown-box">
+    <div class="countdown-label" data-countdown-label>READY?</div>
+    <div class="countdown-number" data-countdown-number>3</div>
+  </div>
+</div>
+<% } %>
 <%- include('../partials/footer', { pageScript }) %>
