@@ -1,0 +1,40 @@
+<%- include('../partials/head', { title, activePage: 'teacher' }) %>
+<div class="auth-page auth-page-teacher">
+  <div class="container auth-container">
+    <div class="row justify-content-center align-items-center auth-row">
+      <div class="col-12 col-xl-11 col-xxl-10">
+        <div class="card border-0 shadow-lg overflow-hidden teacher-login-shell auth-card">
+          <div class="row g-0 auth-grid">
+            <div class="col-md-5 teacher-login-header p-4 p-md-5 text-white d-flex flex-column justify-content-between auth-panel-side">
+              <div>
+                <span class="eyebrow eyebrow-light">Akses Guru</span>
+                <h1 class="auth-title text-white mt-3">Masuk ke dashboard</h1>
+                <p class="text-white-50 mb-0 auth-subtitle">Kelola soal, pantau hasil, dan reset ranking dari satu tempat.</p>
+              </div>
+            </div>
+            <div class="col-md-7 card-body p-4 p-md-5 bg-white auth-panel-form">
+              <div class="auth-form-header mb-4">
+                <h2 class="h3 fw-bold mb-2">Login Guru</h2>
+                <p class="text-muted mb-0">Gunakan akun guru untuk masuk ke dashboard pengelolaan soal.</p>
+              </div>
+              <form action="/teacher/login" method="post" class="row g-4">
+                <div class="col-12">
+                  <label for="username" class="form-label fw-semibold">Username</label>
+                  <input type="text" class="form-control form-control-lg auth-input" id="username" name="username" value="guru" autocomplete="username">
+                </div>
+                <div class="col-12">
+                  <label for="password" class="form-label fw-semibold">Password</label>
+                  <input type="password" class="form-control form-control-lg auth-input" id="password" name="password" placeholder="Guru123!" autocomplete="current-password">
+                </div>
+                <div class="col-12">
+                  <button type="submit" class="btn btn-primary btn-lg w-100 fw-semibold auth-submit">Masuk Dashboard</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/footer', { pageScript: null }) %>

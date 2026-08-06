@@ -1,0 +1,108 @@
+<%- include('../partials/head', { title, activePage: 'student' }) %>
+<div class="row justify-content-center">
+  <div class="col-lg-10">
+    <div class="result-hero shadow-lg mb-4">
+      <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+          <span class="eyebrow eyebrow-light">Hasil Quiz</span>
+          <h1 class="display-5 fw-bold text-white mt-3"><%= result.studentName %> · <%= result.className %></h1>
+          <p class="text-white-50 mb-0">Sesi selesai. Skor bisa langsung dibandingkan antar kelompok.</p>
+        </div>
+        <div class="col-lg-4 text-lg-end">
+          <div class="result-score"><%= result.percentage %>%</div>
+          <div class="text-white-50">Jawaban benar: <%= result.correctCount %> dari <%= result.totalQuestions %></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-md-4">
+        <div class="stat-box h-100 bg-white shadow-sm">
+          <div class="stat-number text-primary"><%= result.correctCount %></div>
+          <div class="stat-label">Benar</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="stat-box h-100 bg-white shadow-sm">
+          <div class="stat-number text-primary"><%= result.totalQuestions %></div>
+          <div class="stat-label">Total Soal</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="stat-box h-100 bg-white shadow-sm">
+          <div class="stat-number text-primary"><%= result.percentage %>%</div>
+          <div class="stat-label">Persentase</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h5 fw-bold mb-0">Ranking Live</h2>
+              <span class="live-badge"><span class="live-dot"></span> live</span>
+            </div>
+            <div class="small text-muted mb-3" data-ranking-status>Menunggu pembaruan...</div>
+            <div class="ranking-list" data-live-ranking data-endpoint="/api/leaderboard/live">
+              <% if (ranking.length) { %>
+                <% ranking.slice(0, 10).forEach((item, index) => { %>
+                  <div class="ranking-item">
+                    <div class="ranking-left">
+                      <span class="ranking-position"><%= index + 1 %></span>
+                      <div>
+                        <div class="fw-semibold"><%= item.label %></div>
+                        <div class="small text-muted"><%= item.attempts %> percobaan</div>
+                      </div>
+                    </div>
+                    <div class="ranking-score"><%= item.averageScore %>%</div>
+                  </div>
+                <% }) %>
+              <% } else { %>
+                <div class="text-muted">Belum ada ranking.</div>
+              <% } %>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h5 fw-bold mb-0">Rekap Jawaban</h2>
+              <a href="/student" class="btn btn-outline-primary btn-sm">Main Lagi</a>
+            </div>
+            <div class="table-responsive">
+              <table class="table align-middle">
+                <thead>
+                  <tr>
+                    <th>Soal</th>
+                    <th>Jawaban</th>
+                    <th>Benar</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% answerDetails.forEach((item, index) => { %>
+                    <tr>
+                      <td>
+                        <div class="fw-semibold"><%= index + 1 %>. <%= item.prompt %></div>
+                      </td>
+                      <td><%= item.selectedAnswer %></td>
+                      <td><%= item.correctAnswer %></td>
+                      <td>
+                        <span class="badge <%= item.isCorrect ? 'text-bg-success' : 'text-bg-danger' %>"><%= item.isCorrect ? 'Benar' : 'Salah' %></span>
+                      </td>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/footer', { pageScript: '/js/student.js' }) %>

@@ -1,0 +1,64 @@
+<%- include('../partials/head', { title, activePage: 'teacher' }) %>
+<div class="row justify-content-center">
+  <div class="col-lg-10">
+    <div class="card border-0 shadow-lg overflow-hidden">
+      <div class="teacher-login-header p-4 p-md-5 text-white">
+        <span class="eyebrow eyebrow-light"><%= mode === 'create' ? 'Tambah Soal' : 'Edit Soal' %></span>
+        <h1 class="h2 fw-bold mt-3 mb-2"><%= title %></h1>
+        <p class="mb-0 text-white-50">Semua soal disimpan lokal dan bisa diganti oleh guru kapan saja.</p>
+      </div>
+      <div class="card-body p-4 p-md-5 bg-white">
+        <form action="<%= mode === 'create' ? '/teacher/questions/new' : '/teacher/questions/' + question.id + '/edit' %>" method="post" class="row g-4">
+          <div class="col-12">
+            <label for="prompt" class="form-label fw-semibold">Teks Soal</label>
+            <textarea class="form-control" id="prompt" name="prompt" rows="3" placeholder="Masukkan pertanyaan" required><%= question.prompt || '' %></textarea>
+          </div>
+          <div class="col-md-6">
+            <label for="category" class="form-label fw-semibold">Kategori</label>
+            <input type="text" class="form-control" id="category" name="category" value="<%= question.category || 'General' %>" required>
+          </div>
+          <div class="col-md-6">
+            <label for="level" class="form-label fw-semibold">Level</label>
+            <input type="text" class="form-control" id="level" name="level" value="<%= question.level || 'A1' %>" required>
+          </div>
+
+          <div class="col-md-6">
+            <label for="optionA" class="form-label fw-semibold">Opsi A</label>
+            <input type="text" class="form-control" id="optionA" name="optionA" value="<%= question.options?.[0]?.text || '' %>" required>
+          </div>
+          <div class="col-md-6">
+            <label for="optionB" class="form-label fw-semibold">Opsi B</label>
+            <input type="text" class="form-control" id="optionB" name="optionB" value="<%= question.options?.[1]?.text || '' %>" required>
+          </div>
+          <div class="col-md-6">
+            <label for="optionC" class="form-label fw-semibold">Opsi C</label>
+            <input type="text" class="form-control" id="optionC" name="optionC" value="<%= question.options?.[2]?.text || '' %>" required>
+          </div>
+          <div class="col-md-6">
+            <label for="optionD" class="form-label fw-semibold">Opsi D</label>
+            <input type="text" class="form-control" id="optionD" name="optionD" value="<%= question.options?.[3]?.text || '' %>" required>
+          </div>
+
+          <div class="col-md-4">
+            <label for="correctAnswer" class="form-label fw-semibold">Jawaban Benar</label>
+            <select class="form-select" id="correctAnswer" name="correctAnswer" required>
+              <% ['A', 'B', 'C', 'D'].forEach((key) => { %>
+                <option value="<%= key %>" <%= question.correctAnswer === key ? 'selected' : '' %>><%= key %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-8">
+            <label for="explanation" class="form-label fw-semibold">Penjelasan Singkat</label>
+            <input type="text" class="form-control" id="explanation" name="explanation" value="<%= question.explanation || '' %>" placeholder="Opsional">
+          </div>
+
+          <div class="col-12 d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary btn-lg fw-semibold"><%= mode === 'create' ? 'Simpan Soal' : 'Update Soal' %></button>
+            <a href="/teacher" class="btn btn-outline-secondary btn-lg">Kembali</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/footer', { pageScript: null }) %>
