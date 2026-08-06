@@ -1,17 +1,13 @@
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const session = require('express-session');
 const seedQuestions = require('./data/seed-questions');
+const { query, initDb } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const DATA_DIR = path.join(__dirname, 'data');
-const QUESTIONS_FILE = path.join(DATA_DIR, 'questions.json');
-const RESULTS_FILE = path.join(DATA_DIR, 'results.json');
-const TEACHER_FILE = path.join(DATA_DIR, 'teacher.json');
 const MAX_QUESTIONS_PER_SESSION = 10;
 const CLASS_OPTIONS = [
   'VII A',
@@ -24,39 +20,9 @@ const CLASS_OPTIONS = [
   'IX B',
   'IX C'
 ];
-const DEFAULT_TEACHER = {
-  username: 'yuliatin',
-  password: 'aanayaz444'
-};
 
-function ensureFile(filePath, defaultValue) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  if (!fs.existsSync(filePath)) {
-    fs.writeFileSync(filePath, JSON.stringify(defaultValue, null, 2));
-  }
-}
-
-function loadJson(filePath, fallbackValue) {
-  try {
-    if (!fs.existsSync(filePath)) {
-      return fallbackValue;
-    }
-
-    const raw = fs.readFileSync(filePath, 'utf8');
-    if (!raw.trim()) {
-      return fallbackValue;
-    }
-
-    return JSON.parse(raw);
-  } catch (error) {
-    return fallbackValue;
-  }
-}
-
-function saveJson(filePath, data) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
-}
+const DEFAULT_TEACHER_USERNAME = process.env.TEACHER_USERNAME || 'yuliatin';
+const DEFAULT_TEACHER_PASSWORD = process.env.TEACHER_PASSWORD || 'aanayaz444';
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -69,54 +35,150 @@ function verifyPassword(password, salt, passwordHash) {
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 
-function ensureTeacherAccount() {
-  const storedTeacher = loadJson(TEACHER_FILE, null);
-  if (storedTeacher && storedTeacher.username && storedTeacher.passwordHash && storedTeacher.salt) {
+async function ensureTeacherAccount() {
+  const result = await query('SELECT username FROM teachers WHERE username = $1', [DEFAULT_TEACHER_USERNAME]);
+  if (result.rowCount > 0) {
     return;
   }
 
-  const hashed = hashPassword(DEFAULT_TEACHER.password);
-  saveJson(TEACHER_FILE, {
-    username: DEFAULT_TEACHER.username,
-    ...hashed,
-    updatedAt: new Date().toISOString()
-  });
+  const hashed = hashPassword(DEFAULT_TEACHER_PASSWORD);
+  await query(
+    'INSERT INTO teachers (username, salt, password_hash) VALUES ($1, $2, $3)',
+    [DEFAULT_TEACHER_USERNAME, hashed.salt, hashed.passwordHash]
+  );
 }
 
-function ensureSeedQuestions() {
-  const questions = loadJson(QUESTIONS_FILE, []);
-  if (questions.length > 0) {
+async function ensureSeedQuestions() {
+  const countResult = await query('SELECT COUNT(*)::int AS count FROM questions');
+  if (countResult.rows[0].count > 0) {
     return;
   }
 
-  saveJson(QUESTIONS_FILE, seedQuestions);
+  for (const question of seedQuestions) {
+    await query(
+      `INSERT INTO questions (id, prompt, category, level, explanation, options, correct_answer)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        question.id,
+        question.prompt,
+        question.category,
+        question.level,
+        question.explanation,
+        JSON.stringify(question.options),
+        question.correctAnswer
+      ]
+    );
+  }
 }
 
-function ensureDataStores() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  ensureTeacherAccount();
-  ensureSeedQuestions();
-  ensureFile(RESULTS_FILE, []);
+async function ensureDataStores() {
+  await initDb();
+  await ensureTeacherAccount();
+  await ensureSeedQuestions();
 }
 
-function loadQuestions() {
-  return loadJson(QUESTIONS_FILE, []);
+async function loadQuestions() {
+  const result = await query('SELECT * FROM questions ORDER BY updated_at DESC');
+  return result.rows.map((row) => ({
+    id: row.id,
+    prompt: row.prompt,
+    category: row.category,
+    level: row.level,
+    explanation: row.explanation,
+    options: row.options,
+    correctAnswer: row.correct_answer,
+    updatedAt: row.updated_at
+  }));
 }
 
-function saveQuestions(questions) {
-  saveJson(QUESTIONS_FILE, questions);
+async function insertQuestion(question) {
+  await query(
+    `INSERT INTO questions (id, prompt, category, level, explanation, options, correct_answer)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      question.id,
+      question.prompt,
+      question.category,
+      question.level,
+      question.explanation,
+      JSON.stringify(question.options),
+      question.correctAnswer
+    ]
+  );
 }
 
-function loadResults() {
-  return loadJson(RESULTS_FILE, []);
+async function updateQuestion(question) {
+  await query(
+    `UPDATE questions
+     SET prompt = $2, category = $3, level = $4, explanation = $5, options = $6, correct_answer = $7, updated_at = NOW()
+     WHERE id = $1`,
+    [
+      question.id,
+      question.prompt,
+      question.category,
+      question.level,
+      question.explanation,
+      JSON.stringify(question.options),
+      question.correctAnswer
+    ]
+  );
 }
 
-function saveResults(results) {
-  saveJson(RESULTS_FILE, results);
+async function deleteQuestionById(id) {
+  await query('DELETE FROM questions WHERE id = $1', [id]);
 }
 
-function getTeacherAccount() {
-  return loadJson(TEACHER_FILE, null);
+async function loadResults() {
+  const result = await query('SELECT * FROM results ORDER BY finished_at DESC');
+  return result.rows.map((row) => ({
+    id: row.id,
+    studentName: row.student_name,
+    className: row.class_name,
+    participantLabel: row.participant_label,
+    correctCount: row.correct_count,
+    totalQuestions: row.total_questions,
+    percentage: row.percentage,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    answers: row.answers
+  }));
+}
+
+async function insertResult(summary) {
+  await query(
+    `INSERT INTO results
+      (id, student_name, class_name, participant_label, correct_count, total_questions, percentage, started_at, finished_at, answers)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      summary.id,
+      summary.studentName,
+      summary.className,
+      summary.participantLabel,
+      summary.correctCount,
+      summary.totalQuestions,
+      summary.percentage,
+      summary.startedAt,
+      summary.finishedAt,
+      JSON.stringify(summary.answers)
+    ]
+  );
+}
+
+async function resetResults() {
+  await query('DELETE FROM results');
+}
+
+async function getTeacherAccount() {
+  const result = await query('SELECT username, salt, password_hash FROM teachers WHERE username = $1', [DEFAULT_TEACHER_USERNAME]);
+  if (result.rowCount === 0) {
+    return null;
+  }
+  const row = result.rows[0];
+  return {
+    username: row.username,
+    salt: row.salt,
+    passwordHash: row.password_hash
+  };
 }
 
 function setFlash(req, type, message) {
@@ -197,8 +259,8 @@ function formatDateTime(value) {
   }).format(new Date(value));
 }
 
-function createQuizSession(req, participantName, groupName) {
-  const questions = loadQuestions();
+async function createQuizSession(req, participantName, groupName) {
+  const questions = await loadQuestions();
   const selectedQuestions = pickRandomQuestions(questions, MAX_QUESTIONS_PER_SESSION);
 
   req.session.quiz = {
@@ -218,12 +280,12 @@ function createQuizSession(req, participantName, groupName) {
   return selectedQuestions.length;
 }
 
-function getActiveQuiz(req) {
+async function getActiveQuiz(req) {
   if (!req.session.quiz) {
     return null;
   }
 
-  const questions = loadQuestions();
+  const questions = await loadQuestions();
   const question = questions.find((item) => item.id === req.session.quiz.questionIds[req.session.quiz.currentIndex]);
 
   if (!question) {
@@ -256,308 +318,310 @@ function buildQuestionFromForm(body, existingId) {
   };
 }
 
-ensureDataStores();
+(async () => {
+  await ensureDataStores();
 
-app.set('view engine', 'ejs');
-app.set('views', path.join(__dirname, 'views'));
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, 'views'));
 
-app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, 'public')));
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET || 'web-quiz-secret',
-    resave: false,
-    saveUninitialized: false
-  })
-);
+  app.use(express.urlencoded({ extended: true }));
+  app.use(express.static(path.join(__dirname, 'public')));
+  app.use(
+    session({
+      secret: process.env.SESSION_SECRET || 'web-quiz-secret',
+      resave: false,
+      saveUninitialized: false
+    })
+  );
 
-app.use((req, res, next) => {
-  res.locals.flash = req.session.flash || null;
-  res.locals.teacher = req.session.teacher || null;
-  res.locals.maxQuestions = MAX_QUESTIONS_PER_SESSION;
-  req.session.flash = null;
-  next();
-});
-
-app.get('/', (req, res) => {
-  const questions = loadQuestions();
-  const results = loadResults();
-
-  res.render('index', {
-    title: 'Web Quiz Bahasa Inggris SMP',
-    classOptions: CLASS_OPTIONS,
-    questionCount: questions.length,
-    resultCount: results.length,
-    pageScript: null
-  });
-});
-
-app.get('/student', (req, res) => {
-  res.render('student/start', {
-    title: 'Mulai Quiz Siswa',
-    classOptions: CLASS_OPTIONS,
-    pageScript: null
-  });
-});
-
-app.post('/student/start', (req, res) => {
-  const studentName = sanitizeInput(req.body.studentName);
-  const className = sanitizeInput(req.body.className);
-
-  if (!studentName || !className) {
-    setFlash(req, 'danger', 'Isi nama siswa dan kelas terlebih dahulu.');
-    return res.redirect('/student');
-  }
-
-  const sessionQuestionCount = createQuizSession(req, studentName, className);
-
-  if (sessionQuestionCount === 0) {
-    setFlash(req, 'warning', 'Belum ada soal tersedia. Guru perlu menambahkan soal dulu.');
-    return res.redirect('/student');
-  }
-
-  return res.redirect('/student/quiz');
-});
-
-app.get('/student/quiz', (req, res) => {
-  const activeQuiz = getActiveQuiz(req);
-
-  if (!activeQuiz) {
-    setFlash(req, 'warning', 'Mulai quiz dari halaman siswa terlebih dahulu.');
-    return res.redirect('/student');
-  }
-
-  const totalQuestions = activeQuiz.quiz.questionIds.length;
-
-  res.render('student/quiz', {
-    title: 'Quiz Berlangsung',
-    quiz: activeQuiz.quiz,
-    question: activeQuiz.question,
-    currentIndex: activeQuiz.quiz.currentIndex,
-    totalQuestions,
-    currentScore: activeQuiz.quiz.score,
-    pageScript: '/js/student.js'
-  });
-});
-
-app.post('/student/quiz/answer', (req, res) => {
-  const activeQuiz = getActiveQuiz(req);
-
-  if (!activeQuiz) {
-    setFlash(req, 'warning', 'Sesi quiz sudah berakhir.');
-    return res.redirect('/student');
-  }
-
-  const selectedAnswer = sanitizeInput(req.body.selectedAnswer).toUpperCase();
-  const { quiz, question } = activeQuiz;
-
-  quiz.answers.push({
-    questionId: question.id,
-    selectedAnswer,
-    correctAnswer: question.correctAnswer,
-    isCorrect: selectedAnswer === question.correctAnswer
+  app.use((req, res, next) => {
+    res.locals.flash = req.session.flash || null;
+    res.locals.teacher = req.session.teacher || null;
+    res.locals.maxQuestions = MAX_QUESTIONS_PER_SESSION;
+    req.session.flash = null;
+    next();
   });
 
-  if (selectedAnswer === question.correctAnswer) {
-    quiz.score += 1;
-  }
+  app.get('/', async (req, res) => {
+    const questions = await loadQuestions();
+    const results = await loadResults();
 
-  quiz.currentIndex += 1;
-
-  if (quiz.currentIndex >= quiz.questionIds.length) {
-    const results = loadResults();
-    const summary = {
-      id: quiz.id,
-      studentName: quiz.studentName,
-      className: quiz.className,
-      participantLabel: quiz.participantLabel,
-      correctCount: quiz.score,
-      totalQuestions: quiz.questionIds.length,
-      percentage: quiz.questionIds.length ? Math.round((quiz.score / quiz.questionIds.length) * 100) : 0,
-      startedAt: quiz.startedAt,
-      finishedAt: new Date().toISOString(),
-      answers: quiz.answers
-    };
-
-    results.unshift(summary);
-    saveResults(results.slice(0, 250));
-
-    req.session.quizResult = summary;
-    req.session.quiz = null;
-
-    return res.redirect('/student/result');
-  }
-
-  return res.redirect('/student/quiz');
-});
-
-app.get('/student/result', (req, res) => {
-  const result = req.session.quizResult;
-
-  if (!result) {
-    setFlash(req, 'info', 'Belum ada hasil quiz yang bisa ditampilkan.');
-    return res.redirect('/student');
-  }
-
-  const questions = loadQuestions();
-  const answerDetails = result.answers.map((answer) => {
-    const question = questions.find((item) => item.id === answer.questionId);
-    return {
-      prompt: question ? question.prompt : 'Soal tidak ditemukan',
-      selectedAnswer: answer.selectedAnswer || '-',
-      correctAnswer: answer.correctAnswer,
-      isCorrect: answer.isCorrect
-    };
+    res.render('index', {
+      title: 'Web Quiz Bahasa Inggris SMP',
+      classOptions: CLASS_OPTIONS,
+      questionCount: questions.length,
+      resultCount: results.length,
+      pageScript: null
+    });
   });
 
-  res.render('student/result', {
-    title: 'Hasil Quiz',
-    result,
-    answerDetails,
-    ranking: buildLeaderboard(loadResults()),
-    pageScript: null
+  app.get('/student', (req, res) => {
+    res.render('student/start', {
+      title: 'Mulai Quiz Siswa',
+      classOptions: CLASS_OPTIONS,
+      pageScript: null
+    });
   });
-});
 
-app.get('/api/leaderboard/live', (req, res) => {
-  const results = loadResults();
-  res.json({
-    updatedAt: new Date().toISOString(),
-    ranking: buildLeaderboard(results)
+  app.post('/student/start', async (req, res) => {
+    const studentName = sanitizeInput(req.body.studentName);
+    const className = sanitizeInput(req.body.className);
+
+    if (!studentName || !className) {
+      setFlash(req, 'danger', 'Isi nama siswa dan kelas terlebih dahulu.');
+      return res.redirect('/student');
+    }
+
+    const sessionQuestionCount = await createQuizSession(req, studentName, className);
+
+    if (sessionQuestionCount === 0) {
+      setFlash(req, 'warning', 'Belum ada soal tersedia. Guru perlu menambahkan soal dulu.');
+      return res.redirect('/student');
+    }
+
+    return res.redirect('/student/quiz');
   });
-});
 
-app.get('/teacher/login', (req, res) => {
-  res.render('teacher/login', {
-    title: 'Login Guru',
-    pageScript: null
+  app.get('/student/quiz', async (req, res) => {
+    const activeQuiz = await getActiveQuiz(req);
+
+    if (!activeQuiz) {
+      setFlash(req, 'warning', 'Mulai quiz dari halaman siswa terlebih dahulu.');
+      return res.redirect('/student');
+    }
+
+    const totalQuestions = activeQuiz.quiz.questionIds.length;
+
+    res.render('student/quiz', {
+      title: 'Quiz Berlangsung',
+      quiz: activeQuiz.quiz,
+      question: activeQuiz.question,
+      currentIndex: activeQuiz.quiz.currentIndex,
+      totalQuestions,
+      currentScore: activeQuiz.quiz.score,
+      pageScript: '/js/student.js'
+    });
   });
-});
 
-app.post('/teacher/login', (req, res) => {
-  const username = sanitizeInput(req.body.username);
-  const password = sanitizeInput(req.body.password);
-  const teacher = getTeacherAccount();
+  app.post('/student/quiz/answer', async (req, res) => {
+    const activeQuiz = await getActiveQuiz(req);
 
-  if (!teacher || username !== teacher.username || !verifyPassword(password, teacher.salt, teacher.passwordHash)) {
-    setFlash(req, 'danger', 'Username atau password guru tidak cocok.');
-    return res.redirect('/teacher/login');
-  }
+    if (!activeQuiz) {
+      setFlash(req, 'warning', 'Sesi quiz sudah berakhir.');
+      return res.redirect('/student');
+    }
 
-  req.session.teacher = { username: teacher.username };
-  setFlash(req, 'success', 'Berhasil login sebagai guru.');
-  return res.redirect('/teacher');
-});
+    const selectedAnswer = sanitizeInput(req.body.selectedAnswer).toUpperCase();
+    const { quiz, question } = activeQuiz;
 
-app.post('/teacher/logout', requireTeacher, (req, res) => {
-  req.session.teacher = null;
-  setFlash(req, 'info', 'Anda sudah keluar dari akun guru.');
-  return res.redirect('/');
-});
+    quiz.answers.push({
+      questionId: question.id,
+      selectedAnswer,
+      correctAnswer: question.correctAnswer,
+      isCorrect: selectedAnswer === question.correctAnswer
+    });
 
-app.post('/teacher/ranking/reset', requireTeacher, (req, res) => {
-  saveResults([]);
-  req.session.quizResult = null;
-  setFlash(req, 'success', 'Ranking berhasil direset.');
-  return res.redirect('/teacher');
-});
+    if (selectedAnswer === question.correctAnswer) {
+      quiz.score += 1;
+    }
 
-app.get('/teacher', requireTeacher, (req, res) => {
-  const questions = loadQuestions();
-  const results = loadResults();
-  const leaderboard = buildLeaderboard(results);
-  const recentResults = results.slice(0, 12).map((attempt) => ({
-    ...attempt,
-    displayName: attempt.participantLabel || getParticipantLabel(attempt.studentName, attempt.className || attempt.groupName),
-    finishedLabel: formatDateTime(attempt.finishedAt)
-  }));
+    quiz.currentIndex += 1;
 
-  res.render('teacher/dashboard', {
-    title: 'Dashboard Guru',
-    questions,
-    results: recentResults,
-    leaderboard,
-    pageScript: null
+    if (quiz.currentIndex >= quiz.questionIds.length) {
+      const summary = {
+        id: quiz.id,
+        studentName: quiz.studentName,
+        className: quiz.className,
+        participantLabel: quiz.participantLabel,
+        correctCount: quiz.score,
+        totalQuestions: quiz.questionIds.length,
+        percentage: quiz.questionIds.length ? Math.round((quiz.score / quiz.questionIds.length) * 100) : 0,
+        startedAt: quiz.startedAt,
+        finishedAt: new Date().toISOString(),
+        answers: quiz.answers
+      };
+
+      await insertResult(summary);
+
+      req.session.quizResult = summary;
+      req.session.quiz = null;
+
+      return res.redirect('/student/result');
+    }
+
+    return res.redirect('/student/quiz');
   });
-});
 
-app.get('/teacher/questions/new', requireTeacher, (req, res) => {
-  res.render('teacher/question-form', {
-    title: 'Tambah Soal',
-    question: buildQuestionFromForm({}, null),
-    mode: 'create',
-    pageScript: null
+  app.get('/student/result', async (req, res) => {
+    const result = req.session.quizResult;
+
+    if (!result) {
+      setFlash(req, 'info', 'Belum ada hasil quiz yang bisa ditampilkan.');
+      return res.redirect('/student');
+    }
+
+    const questions = await loadQuestions();
+    const answerDetails = result.answers.map((answer) => {
+      const question = questions.find((item) => item.id === answer.questionId);
+      return {
+        prompt: question ? question.prompt : 'Soal tidak ditemukan',
+        selectedAnswer: answer.selectedAnswer || '-',
+        correctAnswer: answer.correctAnswer,
+        isCorrect: answer.isCorrect
+      };
+    });
+
+    res.render('student/result', {
+      title: 'Hasil Quiz',
+      result,
+      answerDetails,
+      ranking: buildLeaderboard(await loadResults()),
+      pageScript: null
+    });
   });
-});
 
-app.post('/teacher/questions/new', requireTeacher, (req, res) => {
-  const question = buildQuestionFromForm(req.body, null);
+  app.get('/api/leaderboard/live', async (req, res) => {
+    const results = await loadResults();
+    res.json({
+      updatedAt: new Date().toISOString(),
+      ranking: buildLeaderboard(results)
+    });
+  });
 
-  if (!question.prompt || question.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(question.correctAnswer)) {
-    setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
-    return res.redirect('/teacher/questions/new');
-  }
+  app.get('/teacher/login', (req, res) => {
+    res.render('teacher/login', {
+      title: 'Login Guru',
+      pageScript: null
+    });
+  });
 
-  const questions = loadQuestions();
-  questions.unshift(question);
-  saveQuestions(questions);
+  app.post('/teacher/login', async (req, res) => {
+    const username = sanitizeInput(req.body.username);
+    const password = sanitizeInput(req.body.password);
+    const teacher = await getTeacherAccount();
 
-  setFlash(req, 'success', 'Soal berhasil ditambahkan.');
-  return res.redirect('/teacher');
-});
+    if (!teacher || username !== teacher.username || !verifyPassword(password, teacher.salt, teacher.passwordHash)) {
+      setFlash(req, 'danger', 'Username atau password guru tidak cocok.');
+      return res.redirect('/teacher/login');
+    }
 
-app.get('/teacher/questions/:id/edit', requireTeacher, (req, res) => {
-  const question = loadQuestions().find((item) => item.id === req.params.id);
-
-  if (!question) {
-    setFlash(req, 'warning', 'Soal tidak ditemukan.');
+    req.session.teacher = { username: teacher.username };
+    setFlash(req, 'success', 'Berhasil login sebagai guru.');
     return res.redirect('/teacher');
-  }
-
-  res.render('teacher/question-form', {
-    title: 'Edit Soal',
-    question,
-    mode: 'edit',
-    pageScript: null
   });
-});
 
-app.post('/teacher/questions/:id/edit', requireTeacher, (req, res) => {
-  const questions = loadQuestions();
-  const questionIndex = questions.findIndex((item) => item.id === req.params.id);
+  app.post('/teacher/logout', requireTeacher, (req, res) => {
+    req.session.teacher = null;
+    setFlash(req, 'info', 'Anda sudah keluar dari akun guru.');
+    return res.redirect('/');
+  });
 
-  if (questionIndex === -1) {
-    setFlash(req, 'warning', 'Soal yang ingin diperbarui tidak ditemukan.');
+  app.post('/teacher/ranking/reset', requireTeacher, async (req, res) => {
+    await resetResults();
+    req.session.quizResult = null;
+    setFlash(req, 'success', 'Ranking berhasil direset.');
     return res.redirect('/teacher');
-  }
+  });
 
-  const updatedQuestion = buildQuestionFromForm(req.body, req.params.id);
-  if (!updatedQuestion.prompt || updatedQuestion.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(updatedQuestion.correctAnswer)) {
-    setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
-    return res.redirect(`/teacher/questions/${req.params.id}/edit`);
-  }
+  app.get('/teacher', requireTeacher, async (req, res) => {
+    const questions = await loadQuestions();
+    const results = await loadResults();
+    const leaderboard = buildLeaderboard(results);
+    const recentResults = results.slice(0, 12).map((attempt) => ({
+      ...attempt,
+      displayName: attempt.participantLabel || getParticipantLabel(attempt.studentName, attempt.className || attempt.groupName),
+      finishedLabel: formatDateTime(attempt.finishedAt)
+    }));
 
-  questions[questionIndex] = updatedQuestion;
-  saveQuestions(questions);
+    res.render('teacher/dashboard', {
+      title: 'Dashboard Guru',
+      questions,
+      results: recentResults,
+      leaderboard,
+      pageScript: null
+    });
+  });
 
-  setFlash(req, 'success', 'Soal berhasil diperbarui.');
-  return res.redirect('/teacher');
-});
+  app.get('/teacher/questions/new', requireTeacher, (req, res) => {
+    res.render('teacher/question-form', {
+      title: 'Tambah Soal',
+      question: buildQuestionFromForm({}, null),
+      mode: 'create',
+      pageScript: null
+    });
+  });
 
-app.post('/teacher/questions/:id/delete', requireTeacher, (req, res) => {
-  const questions = loadQuestions();
-  const filteredQuestions = questions.filter((item) => item.id !== req.params.id);
+  app.post('/teacher/questions/new', requireTeacher, async (req, res) => {
+    const question = buildQuestionFromForm(req.body, null);
 
-  if (filteredQuestions.length === questions.length) {
-    setFlash(req, 'warning', 'Soal yang ingin dihapus tidak ditemukan.');
+    if (!question.prompt || question.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(question.correctAnswer)) {
+      setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
+      return res.redirect('/teacher/questions/new');
+    }
+
+    await insertQuestion(question);
+
+    setFlash(req, 'success', 'Soal berhasil ditambahkan.');
     return res.redirect('/teacher');
-  }
+  });
 
-  saveQuestions(filteredQuestions);
-  setFlash(req, 'success', 'Soal berhasil dihapus.');
-  return res.redirect('/teacher');
-});
+  app.get('/teacher/questions/:id/edit', requireTeacher, async (req, res) => {
+    const questions = await loadQuestions();
+    const question = questions.find((item) => item.id === req.params.id);
 
-app.listen(PORT, () => {
-  console.log(`Web quiz SMP berjalan di http://localhost:${PORT}`);
+    if (!question) {
+      setFlash(req, 'warning', 'Soal tidak ditemukan.');
+      return res.redirect('/teacher');
+    }
+
+    res.render('teacher/question-form', {
+      title: 'Edit Soal',
+      question,
+      mode: 'edit',
+      pageScript: null
+    });
+  });
+
+  app.post('/teacher/questions/:id/edit', requireTeacher, async (req, res) => {
+    const updatedQuestion = buildQuestionFromForm(req.body, req.params.id);
+
+    if (!updatedQuestion.prompt || updatedQuestion.options.some((option) => !option.text) || !['A', 'B', 'C', 'D'].includes(updatedQuestion.correctAnswer)) {
+      setFlash(req, 'danger', 'Semua field soal harus diisi dan jawaban benar harus valid.');
+      return res.redirect(`/teacher/questions/${req.params.id}/edit`);
+    }
+
+    const questions = await loadQuestions();
+    const questionExists = questions.some((item) => item.id === req.params.id);
+
+    if (!questionExists) {
+      setFlash(req, 'warning', 'Soal yang ingin diperbarui tidak ditemukan.');
+      return res.redirect('/teacher');
+    }
+
+    await updateQuestion(updatedQuestion);
+
+    setFlash(req, 'success', 'Soal berhasil diperbarui.');
+    return res.redirect('/teacher');
+  });
+
+  app.post('/teacher/questions/:id/delete', requireTeacher, async (req, res) => {
+    const questions = await loadQuestions();
+    const questionExists = questions.some((item) => item.id === req.params.id);
+
+    if (!questionExists) {
+      setFlash(req, 'warning', 'Soal yang ingin dihapus tidak ditemukan.');
+      return res.redirect('/teacher');
+    }
+
+    await deleteQuestionById(req.params.id);
+    setFlash(req, 'success', 'Soal berhasil dihapus.');
+    return res.redirect('/teacher');
+  });
+
+  app.listen(PORT, () => {
+    console.log(`Web quiz SMP berjalan di http://localhost:${PORT}`);
+  });
+})().catch((error) => {
+  console.error('Gagal menginisialisasi database:', error);
+  process.exit(1);
 });
