@@ -11,17 +11,24 @@ async function query(text, params) {
 }
 
 async function initDb() {
-  await query(`
+await query(`
     CREATE TABLE IF NOT EXISTS questions (
       id TEXT PRIMARY KEY,
       prompt TEXT NOT NULL,
       category TEXT DEFAULT 'General',
       level TEXT DEFAULT 'A1',
+      class_level TEXT DEFAULT 'ALL',
       explanation TEXT DEFAULT '',
       options JSONB NOT NULL,
       correct_answer TEXT NOT NULL,
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
+  `);
+
+  // Add class_level column to existing tables (safe if it already exists)
+  await query(`
+    ALTER TABLE questions
+    ADD COLUMN IF NOT EXISTS class_level TEXT DEFAULT 'ALL';
   `);
 
   await query(`

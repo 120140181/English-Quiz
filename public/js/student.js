@@ -128,8 +128,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 1000);
     };
 
-    window.quizTimerStart = startQuestionTimer;
-    startQuizCountdown();
+window.quizTimerStart = startQuestionTimer;
+
+    if (countdownOverlay) {
+      // First question: wait for the Ready-Set-Go countdown to finish.
+      startQuizCountdown();
+    } else {
+      // Subsequent questions have no overlay — start the timer immediately.
+      quizUnlocked = true;
+      startQuestionTimer();
+    }
   }
 
   const renderRanking = (ranking) => {

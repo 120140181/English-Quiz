@@ -342,6 +342,15 @@ a { text-decoration: none; }
 .quiz-timer.big-timer .timer-dot { width: 0.95rem; height: 0.95rem; }
 .quiz-timer.big-timer .timer-value { font-family: var(--font-pixel); font-size: 1.1rem; }
 
+/* Quiz header progress row: keeps the timer inside the container on small screens */
+.quiz-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.quiz-progress-row .progress { min-width: 0; flex: 1 1 8rem; }
+
 /* Lock the app UI while a quiz is in progress */
 .quiz-lock .navbar,
 .quiz-lock .quiz-navbar { display: none; }
@@ -709,6 +718,21 @@ a { text-decoration: none; }
   .shell-card, .quiz-card, .glass-card, .feature-card, .stat-box, .question-panel { border-radius: 0; }
   .hero-panel, .result-hero, .shell-card { padding: 1.25rem; }
   .navbar-brand { font-size: 0.7rem; }
+
+  /* Quiz page mobile fixes */
+  .quiz-progress-row { gap: 0.6rem; }
+  .quiz-session { padding: 1rem !important; }
+  .quiz-timer.big-timer {
+    min-width: 0;
+    padding: 0.7rem 1rem;
+    font-size: 1.1rem;
+  }
+  .quiz-timer.big-timer .timer-value { font-size: 0.95rem; }
+  .quiz-session .question-panel { padding: 1.25rem 1rem; }
+  .quiz-session .question-panel h2 { font-size: 1.15rem; }
+  .quiz-submit { width: 100%; }
+  .quiz-hint { width: 100%; }
+  .answer-card { padding: 0.85rem 0.9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

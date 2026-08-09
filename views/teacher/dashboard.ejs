@@ -97,10 +97,11 @@
       <div class="table-responsive">
         <table class="table align-middle">
           <thead>
-            <tr>
+<tr>
               <th>Soal</th>
               <th>Kategori</th>
               <th>Level</th>
+              <th>Kelas</th>
               <th>Jawaban</th>
               <th>Aksi</th>
             </tr>
@@ -114,6 +115,9 @@
                 </td>
                 <td><%= question.category %></td>
                 <td><%= question.level %></td>
+                <td>
+                  <span class="badge text-bg-secondary"><%= question.classLevel === 'ALL' ? 'Semua' : question.classLevel %></span>
+                </td>
                 <td><span class="badge text-bg-primary"><%= question.correctAnswer %></span></td>
                 <td>
                   <div class="d-flex flex-wrap gap-2">

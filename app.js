@@ -61,15 +61,16 @@ async function ensureSeedQuestions() {
     return;
   }
 
-  for (const question of seedQuestions) {
+for (const question of seedQuestions) {
     await query(
-      `INSERT INTO questions (id, prompt, category, level, explanation, options, correct_answer)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO questions (id, prompt, category, level, class_level, explanation, options, correct_answer)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [
         question.id,
         question.prompt,
         question.category,
         question.level,
+        question.classLevel || 'ALL',
         question.explanation,
         JSON.stringify(question.options),
         question.correctAnswer
@@ -91,6 +92,7 @@ async function loadQuestions() {
     prompt: row.prompt,
     category: row.category,
     level: row.level,
+    classLevel: row.class_level || 'ALL',
     explanation: row.explanation,
     options: row.options,
     correctAnswer: row.correct_answer,
@@ -100,13 +102,14 @@ async function loadQuestions() {
 
 async function insertQuestion(question) {
   await query(
-    `INSERT INTO questions (id, prompt, category, level, explanation, options, correct_answer)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    `INSERT INTO questions (id, prompt, category, level, class_level, explanation, options, correct_answer)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [
       question.id,
       question.prompt,
       question.category,
       question.level,
+      question.classLevel,
       question.explanation,
       JSON.stringify(question.options),
       question.correctAnswer
@@ -117,13 +120,14 @@ async function insertQuestion(question) {
 async function updateQuestion(question) {
   await query(
     `UPDATE questions
-     SET prompt = $2, category = $3, level = $4, explanation = $5, options = $6, correct_answer = $7, updated_at = NOW()
+     SET prompt = $2, category = $3, level = $4, class_level = $5, explanation = $6, options = $7, correct_answer = $8, updated_at = NOW()
      WHERE id = $1`,
     [
       question.id,
       question.prompt,
       question.category,
       question.level,
+      question.classLevel,
       question.explanation,
       JSON.stringify(question.options),
       question.correctAnswer
@@ -276,9 +280,23 @@ function formatDateTime(value) {
   }).format(new Date(value));
 }
 
+// Derive the grade bucket (VII/VIII/IX/ALL) from a class label like "VIII B".
+function getGradeFromClass(className) {
+  const normalized = sanitizeInput(className).toUpperCase();
+  if (normalized.startsWith('VII')) return 'VII';
+  if (normalized.startsWith('VIII')) return 'VIII';
+  if (normalized.startsWith('IX')) return 'IX';
+  return 'ALL';
+}
+
 async function createQuizSession(req, participantName, groupName) {
   const questions = await loadQuestions();
-  const selectedQuestions = pickRandomQuestions(questions, MAX_QUESTIONS_PER_SESSION);
+  const grade = getGradeFromClass(groupName);
+  // Show questions for this grade OR generic "ALL" questions.
+  const gradeQuestions = questions.filter(
+    (question) => question.classLevel === 'ALL' || question.classLevel === grade
+  );
+  const selectedQuestions = pickRandomQuestions(gradeQuestions, MAX_QUESTIONS_PER_SESSION);
 
   req.session.quiz = {
     id: crypto.randomUUID(),
@@ -316,6 +334,7 @@ function buildQuestionFromForm(body, existingId) {
   const prompt = sanitizeInput(body.prompt);
   const category = sanitizeInput(body.category) || 'General';
   const level = sanitizeInput(body.level) || 'A1';
+  const classLevel = sanitizeInput(body.classLevel).toUpperCase() || 'ALL';
   const explanation = sanitizeInput(body.explanation);
   const options = ['A', 'B', 'C', 'D'].map((key) => ({
     key,
@@ -328,6 +347,7 @@ function buildQuestionFromForm(body, existingId) {
     prompt,
     category,
     level,
+    classLevel,
     explanation,
     options,
     correctAnswer,
