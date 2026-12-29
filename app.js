@@ -548,10 +548,18 @@ app.get('/student/result', async (req, res) => {
   const questions = await loadQuestions();
   const answerDetails = result.answers.map((answer) => {
     const question = questions.find((item) => item.id === answer.questionId);
+    // Tampilkan jawaban sebagai "A. was" (abjad + teks opsi), bukan abjad saja.
+    const formatAnswer = (answerKey) => {
+      if (!answerKey) return '-';
+      const option = question && Array.isArray(question.options)
+        ? question.options.find((item) => item.key === answerKey)
+        : null;
+      return option && option.text ? `${answerKey}. ${option.text}` : answerKey;
+    };
     return {
       prompt: question ? question.prompt : 'Soal tidak ditemukan',
-      selectedAnswer: answer.selectedAnswer || '-',
-      correctAnswer: answer.correctAnswer,
+      selectedAnswer: formatAnswer(answer.selectedAnswer),
+      correctAnswer: formatAnswer(answer.correctAnswer),
       isCorrect: answer.isCorrect
     };
   });
