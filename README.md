@@ -1,8 +1,8 @@
 <div align="center">
 
-# 📝 Web Quiz Bahasa Inggris SMP
+# 📝 Web Quiz Bahasa Inggris
 
-**Aplikasi kuis interaktif Bahasa Inggris untuk siswa SMP** — dibangun dengan Express.js, EJS, dan PostgreSQL.
+**Aplikasi kuis interaktif Bahasa Inggris untuk siswa kelas X, XI, dan XII** — dibangun dengan Express.js, EJS, dan PostgreSQL.
 
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express.js-4.x-000000?style=for-the-badge&logo=express&logoColor=white)
@@ -19,7 +19,7 @@
 
 | Fitur | Deskripsi |
 |-------|-----------|
-| 🎯 **Quiz Interaktif** | 10 soal acak per sesi dari bank soal |
+| 🎯 **Quiz Interaktif** | 10 soal acak per sesi, tanpa soal berulang, sesuai level kelas: X = A1, XI = A2, XII = A3 |
 | 👩‍🏫 **Dashboard Guru** | Tambah, edit, dan hapus soal dengan mudah |
 | 🔐 **Login Aman** | Password di-hash dengan `scrypt` + salt |
 | 🏆 **Leaderboard** | Papan peringkat & riwayat hasil quiz |
@@ -115,7 +115,7 @@ Buka **http://localhost:3000** di browser Anda.
 ├── 📄 vercel.json            # Konfigurasi deploy Vercel
 ├── 📄 .env.example           # Template environment variables
 ├── 📂 data/
-│   └── 📄 seed-questions.js  # Bank soal awal (50 soal)
+│   └── 📄 seed-questions.js  # Bank soal awal (65 soal: 38 A1, 12 A2, 15 A3)
 ├── 📂 public/                # File statis (CSS, JS)
 │   ├── 📂 css/
 │   └── 📂 js/
@@ -129,12 +129,12 @@ Buka **http://localhost:3000** di browser Anda.
 
 ## 📜 Lisensi
 
-Proyek ini dibuat untuk keperluan pembelajaran Bahasa Inggris di SMP. Silakan digunakan dan dikembangkan lebih lanjut. 😊
+Proyek ini dibuat untuk keperluan pembelajaran Bahasa Inggris. Silakan digunakan dan dikembangkan lebih lanjut. 😊
 
 ---
 
 <div align="center">
 
-**Dibuat dengan ❤️ untuk siswa SMP**
+**Dibuat dengan ❤️ untuk siswa**
 
 </div>
