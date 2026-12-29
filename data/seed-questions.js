@@ -57,10 +57,10 @@ module.exports = [
   },
   {
     id: 'q05',
-    prompt: 'The cat is ___ the table.',
+    prompt: 'The cat is ___ top of the table.',
     category: 'Prepositions',
     level: 'A1',
-    explanation: '',
+    explanation: 'Frasa yang benar adalah on top of.',
     options: [
       { key: 'A', text: 'in' },
       { key: 'B', text: 'on' },
@@ -144,12 +144,12 @@ module.exports = [
     prompt: 'She has two ___ and one brother.',
     category: 'Vocabulary',
     level: 'A1',
-    explanation: '',
+    explanation: 'Setelah two dipakai kata benda jamak: sisters.',
     options: [
       { key: 'A', text: 'sisters' },
       { key: 'B', text: 'sister' },
       { key: 'C', text: 'sisterses' },
-      { key: 'D', text: 'sisters' }
+      { key: 'D', text: 'brothers' }
     ],
     correctAnswer: 'A'
   },
@@ -197,10 +197,10 @@ module.exports = [
   },
   {
     id: 'q15',
-    prompt: 'The book is ___ the bag.',
+    prompt: 'Put the book ___ the bag and zip it closed.',
     category: 'Prepositions',
     level: 'A1',
-    explanation: '',
+    explanation: 'Buku dimasukkan ke dalam tas: inside.',
     options: [
       { key: 'A', text: 'under' },
       { key: 'B', text: 'inside' },
@@ -239,15 +239,15 @@ module.exports = [
   },
   {
     id: 'q18',
-    prompt: 'You ___ wear a helmet when riding a motorcycle.',
+    prompt: 'It is the law: you ___ wear a helmet when riding a motorcycle.',
     category: 'Grammar',
     level: 'A2',
     explanation: '',
     options: [
       { key: 'A', text: 'must' },
-      { key: 'B', text: 'can' },
-      { key: 'C', text: 'may' },
-      { key: 'D', text: 'will' }
+      { key: 'B', text: 'mustn\'t' },
+      { key: 'C', text: 'doesn\'t' },
+      { key: 'D', text: 'isn\'t' }
     ],
     correctAnswer: 'A'
   },
@@ -356,10 +356,10 @@ module.exports = [
     level: 'A2',
     explanation: '',
     options: [
-      { key: 'A', text: 'must' },
-      { key: 'B', text: 'should' },
+      { key: 'A', text: 'was' },
+      { key: 'B', text: 'is' },
       { key: 'C', text: 'will' },
-      { key: 'D', text: 'can' }
+      { key: 'D', text: 'are' }
     ],
     correctAnswer: 'C'
   },
@@ -396,12 +396,12 @@ module.exports = [
     prompt: 'I ___ a new phone yesterday.',
     category: 'Grammar',
     level: 'A2',
-    explanation: '',
+    explanation: 'Kata keterangan yesterday menunjukkan past tense, jadi get berubah menjadi got.',
     options: [
-      { key: 'A', text: 'buy' },
-      { key: 'B', text: 'bought' },
-      { key: 'C', text: 'buys' },
-      { key: 'D', text: 'buying' }
+      { key: 'A', text: 'get' },
+      { key: 'B', text: 'got' },
+      { key: 'C', text: 'gets' },
+      { key: 'D', text: 'getting' }
     ],
     correctAnswer: 'B'
   },
@@ -413,9 +413,9 @@ module.exports = [
     explanation: '',
     options: [
       { key: 'A', text: 'in front of' },
-      { key: 'B', text: 'behind' },
-      { key: 'C', text: 'between' },
-      { key: 'D', text: 'under' }
+      { key: 'B', text: 'in front' },
+      { key: 'C', text: 'front of' },
+      { key: 'D', text: 'at front' }
     ],
     correctAnswer: 'A'
   },
@@ -592,12 +592,12 @@ module.exports = [
     prompt: 'She has ___ umbrella.',
     category: 'Grammar',
     level: 'A1',
-    explanation: '',
+    explanation: 'Umbrella diawali bunyi vokal, jadi memakai an.',
     options: [
       { key: 'A', text: 'a' },
       { key: 'B', text: 'an' },
-      { key: 'C', text: 'the' },
-      { key: 'D', text: 'no article' }
+      { key: 'C', text: 'many' },
+      { key: 'D', text: 'much' }
     ],
     correctAnswer: 'B'
   },
@@ -631,10 +631,10 @@ module.exports = [
   },
   {
     id: 'q46',
-    prompt: 'He ___ very hard for the exam.',
+    prompt: 'He ___ very hard for the exam right now.',
     category: 'Grammar',
     level: 'A2',
-    explanation: '',
+    explanation: 'Right now menunjukkan present continuous: is studying.',
     options: [
       { key: 'A', text: 'study' },
       { key: 'B', text: 'studies' },
@@ -666,14 +666,14 @@ module.exports = [
     options: [
       { key: 'A', text: 'Do' },
       { key: 'B', text: 'Does' },
-      { key: 'C', text: 'Did' },
+      { key: 'C', text: 'Is' },
       { key: 'D', text: 'Are' }
     ],
     correctAnswer: 'A'
   },
   {
     id: 'q49',
-    prompt: 'The pencil is on the ___ .',
+    prompt: 'The pencil is on the ___ in the classroom.',
     category: 'Vocabulary',
     level: 'A1',
     explanation: '',
@@ -698,5 +698,215 @@ module.exports = [
       { key: 'D', text: 'having' }
     ],
     correctAnswer: 'B'
+  },
+  {
+    id: 'q51',
+    prompt: 'She ___ in this city since 2020.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Since + titik waktu memakai present perfect: has lived.',
+    options: [
+      { key: 'A', text: 'lives' },
+      { key: 'B', text: 'has lived' },
+      { key: 'C', text: 'live' },
+      { key: 'D', text: 'living' }
+    ],
+    correctAnswer: 'B'
+  },
+  {
+    id: 'q52',
+    prompt: 'The bridge ___ in 1990.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Kalimat pasif lampau: was built.',
+    options: [
+      { key: 'A', text: 'built' },
+      { key: 'B', text: 'builds' },
+      { key: 'C', text: 'was built' },
+      { key: 'D', text: 'building' }
+    ],
+    correctAnswer: 'C'
+  },
+  {
+    id: 'q53',
+    prompt: 'If I had more time, I ___ you with your homework.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Conditional type 2 memakai would + verb dasar.',
+    options: [
+      { key: 'A', text: 'would help' },
+      { key: 'B', text: 'will helps' },
+      { key: 'C', text: 'helped yesterday' },
+      { key: 'D', text: 'am help' }
+    ],
+    correctAnswer: 'A'
+  },
+  {
+    id: 'q54',
+    prompt: 'The student ___ won the competition is my friend.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Relative pronoun untuk orang sebagai subjek adalah who.',
+    options: [
+      { key: 'A', text: 'which' },
+      { key: 'B', text: 'where' },
+      { key: 'C', text: 'whom' },
+      { key: 'D', text: 'who' }
+    ],
+    correctAnswer: 'D'
+  },
+  {
+    id: 'q55',
+    prompt: 'She said yesterday that she ___ tired then.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Reported speech: is berubah menjadi was.',
+    options: [
+      { key: 'A', text: 'is' },
+      { key: 'B', text: 'was' },
+      { key: 'C', text: 'are' },
+      { key: 'D', text: 'be' }
+    ],
+    correctAnswer: 'B'
+  },
+  {
+    id: 'q56',
+    prompt: 'This is the ___ question in the test.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Superlative dari difficult adalah most difficult.',
+    options: [
+      { key: 'A', text: 'most difficult' },
+      { key: 'B', text: 'more difficult' },
+      { key: 'C', text: 'difficultest' },
+      { key: 'D', text: 'most difficulty' }
+    ],
+    correctAnswer: 'A'
+  },
+  {
+    id: 'q57',
+    prompt: 'He ___ smoke, but he stopped last year.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Kebiasaan lampau yang sudah berhenti memakai used to.',
+    options: [
+      { key: 'A', text: 'use to' },
+      { key: 'B', text: 'uses to' },
+      { key: 'C', text: 'used to' },
+      { key: 'D', text: 'using to' }
+    ],
+    correctAnswer: 'C'
+  },
+  {
+    id: 'q58',
+    prompt: '___ it was raining, they still played outside.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Although diikuti klausa lengkap.',
+    options: [
+      { key: 'A', text: 'Despite' },
+      { key: 'B', text: 'Because of' },
+      { key: 'C', text: 'Unless' },
+      { key: 'D', text: 'Although' }
+    ],
+    correctAnswer: 'D'
+  },
+  {
+    id: 'q59',
+    prompt: 'Please ___ your shoes before entering the house.',
+    category: 'Vocabulary',
+    level: 'A3',
+    explanation: 'Take off artinya melepas.',
+    options: [
+      { key: 'A', text: 'take up' },
+      { key: 'B', text: 'take off' },
+      { key: 'C', text: 'take after' },
+      { key: 'D', text: 'take over' }
+    ],
+    correctAnswer: 'B'
+  },
+  {
+    id: 'q60',
+    prompt: 'Have you ___ been to Bali?',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Pertanyaan pengalaman memakai ever.',
+    options: [
+      { key: 'A', text: 'since' },
+      { key: 'B', text: 'for' },
+      { key: 'C', text: 'ever' },
+      { key: 'D', text: 'ago' }
+    ],
+    correctAnswer: 'C'
+  },
+  {
+    id: 'q61',
+    prompt: 'He is not here. He must ___ forgotten about the meeting.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Dugaan tentang masa lalu: must have + past participle.',
+    options: [
+      { key: 'A', text: 'has' },
+      { key: 'B', text: 'having' },
+      { key: 'C', text: 'had' },
+      { key: 'D', text: 'have' }
+    ],
+    correctAnswer: 'D'
+  },
+  {
+    id: 'q62',
+    prompt: 'The room ___ cleaned tomorrow.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Kalimat pasif masa depan: will be cleaned.',
+    options: [
+      { key: 'A', text: 'will be' },
+      { key: 'B', text: 'will' },
+      { key: 'C', text: 'is be' },
+      { key: 'D', text: 'be will' }
+    ],
+    correctAnswer: 'A'
+  },
+  {
+    id: 'q63',
+    prompt: 'This book is much ___ than that one.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Comparative dari interesting adalah more interesting.',
+    options: [
+      { key: 'A', text: 'interestinger' },
+      { key: 'B', text: 'more interesting' },
+      { key: 'C', text: 'most interesting' },
+      { key: 'D', text: 'interestingest' }
+    ],
+    correctAnswer: 'B'
+  },
+  {
+    id: 'q64',
+    prompt: 'She is interested in ___ English.',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Setelah preposisi in dipakai gerund: learning.',
+    options: [
+      { key: 'A', text: 'learn' },
+      { key: 'B', text: 'learns' },
+      { key: 'C', text: 'learned' },
+      { key: 'D', text: 'learning' }
+    ],
+    correctAnswer: 'D'
+  },
+  {
+    id: 'q65',
+    prompt: 'You are coming to the party, ___?',
+    category: 'Grammar',
+    level: 'A3',
+    explanation: 'Question tag dari are adalah aren\'t you.',
+    options: [
+      { key: 'A', text: 'are you' },
+      { key: 'B', text: 'isn\'t you' },
+      { key: 'C', text: 'aren\'t you' },
+      { key: 'D', text: 'don\'t you' }
+    ],
+    correctAnswer: 'C'
   }
 ];

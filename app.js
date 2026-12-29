@@ -6,22 +6,21 @@ const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
 const seedQuestions = require('./data/seed-questions');
 const { query, initDb, pool } = require('./db');
+const {
+  CLASS_OPTIONS,
+  normalizeLevel,
+  getEffectiveLevel,
+  getClassForLevel,
+  getLevelForClass,
+  selectQuestionsForClass
+} = require('./lib/quiz-selection');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 const MAX_QUESTIONS_PER_SESSION = 10;
-const CLASS_OPTIONS = [
-  'VII A',
-  'VII B',
-  'VII C',
-  'VIII A',
-  'VIII B',
-  'VIII C',
-  'IX A',
-  'IX B',
-  'IX C'
-];
+// Kelas siswa X/XI/XII; pemetaan ke level soal ada di lib/quiz-selection.js
+// (X -> A1, XI -> A2, XII -> A3).
 
 const DEFAULT_TEACHER_USERNAME = process.env.TEACHER_USERNAME || 'guru';
 const DEFAULT_TEACHER_PASSWORD = process.env.TEACHER_PASSWORD;
@@ -55,34 +54,101 @@ async function ensureTeacherAccount() {
   );
 }
 
-async function ensureSeedQuestions() {
-  const countResult = await query('SELECT COUNT(*)::int AS count FROM questions');
-  if (countResult.rows[0].count > 0) {
-    return;
-  }
+// Sinkronkan bank soal seed ke database:
+// - soal seed yang belum ada dimasukkan (termasuk soal A3 baru),
+// - soal seed lama yang prompt-nya masih sama dengan seed diperbarui
+//   (kunci/opsi/level hasil audit ikut ter-update di DB produksi),
+// - soal buatan guru (id bukan id seed) tidak disentuh,
+// - soal seed yang prompt-nya sudah diubah guru tidak ditimpa.
+// Prompt lama soal seed yang teksnya diperbaiki saat audit. Baris DB dengan
+// prompt lama ini tetap diperbarui; prompt hasil editan guru tidak ditimpa.
+const SEED_LEGACY_PROMPTS = {
+  q05: 'The cat is ___ the table.',
+  q15: 'The book is ___ the bag.',
+  q18: 'You ___ wear a helmet when riding a motorcycle.',
+  q46: 'He ___ very hard for the exam.',
+  q49: 'The pencil is on the ___ .'
+};
 
-for (const question of seedQuestions) {
+async function ensureSeedQuestions() {
+  for (const question of seedQuestions) {
     await query(
       `INSERT INTO questions (id, prompt, category, level, class_level, explanation, options, correct_answer)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET
+         prompt = EXCLUDED.prompt,
+         category = EXCLUDED.category,
+         level = EXCLUDED.level,
+         class_level = EXCLUDED.class_level,
+         explanation = EXCLUDED.explanation,
+         options = EXCLUDED.options,
+         correct_answer = EXCLUDED.correct_answer,
+         updated_at = NOW()
+       WHERE questions.prompt IN (EXCLUDED.prompt, $9)
+         AND (questions.prompt IS DISTINCT FROM EXCLUDED.prompt
+           OR questions.category IS DISTINCT FROM EXCLUDED.category
+           OR questions.level IS DISTINCT FROM EXCLUDED.level
+           OR questions.class_level IS DISTINCT FROM EXCLUDED.class_level
+           OR questions.explanation IS DISTINCT FROM EXCLUDED.explanation
+           OR questions.options IS DISTINCT FROM EXCLUDED.options
+           OR questions.correct_answer IS DISTINCT FROM EXCLUDED.correct_answer)`,
       [
         question.id,
         question.prompt,
         question.category,
         question.level,
-        question.classLevel || 'ALL',
+        getClassForLevel(question.level),
         question.explanation,
         JSON.stringify(question.options),
-        question.correctAnswer
+        question.correctAnswer,
+        SEED_LEGACY_PROMPTS[question.id] || question.prompt
       ]
     );
   }
+}
+
+// Migrasi aman data lama: soal dengan level tidak valid diturunkan dari
+// class_level lama (VII->A1, VIII->A2, IX->A3, X->A1, XI->A2, XII->A3),
+// lalu class_level diselaraskan mengikuti level (satu sumber kebenaran).
+// Soal "ALL" tanpa level valid dibiarkan dan tidak akan keluar sampai guru
+// mengatur levelnya di dashboard.
+async function migrateLegacyQuestionLevels() {
+  await query(`
+    UPDATE questions
+    SET level = CASE UPPER(class_level)
+      WHEN 'VII' THEN 'A1'
+      WHEN 'VIII' THEN 'A2'
+      WHEN 'IX' THEN 'A3'
+      WHEN 'X' THEN 'A1'
+      WHEN 'XI' THEN 'A2'
+      WHEN 'XII' THEN 'A3'
+      ELSE level
+    END
+    WHERE UPPER(COALESCE(level, '')) NOT IN ('A1', 'A2', 'A3')
+      AND UPPER(COALESCE(class_level, '')) IN ('VII', 'VIII', 'IX', 'X', 'XI', 'XII')
+  `);
+  await query(`
+    UPDATE questions
+    SET class_level = CASE UPPER(level)
+      WHEN 'A1' THEN 'X'
+      WHEN 'A2' THEN 'XI'
+      WHEN 'A3' THEN 'XII'
+      ELSE class_level
+    END
+    WHERE UPPER(COALESCE(level, '')) IN ('A1', 'A2', 'A3')
+      AND class_level IS DISTINCT FROM CASE UPPER(level)
+        WHEN 'A1' THEN 'X'
+        WHEN 'A2' THEN 'XI'
+        WHEN 'A3' THEN 'XII'
+      END
+  `);
 }
 
 async function ensureDataStores() {
   await initDb();
   await ensureTeacherAccount();
   await ensureSeedQuestions();
+  await migrateLegacyQuestionLevels();
 }
 
 async function loadQuestions() {
@@ -91,8 +157,8 @@ async function loadQuestions() {
     id: row.id,
     prompt: row.prompt,
     category: row.category,
-    level: row.level,
-    classLevel: row.class_level || 'ALL',
+    level: getEffectiveLevel({ level: row.level, classLevel: row.class_level }) || row.level,
+    classLevel: getClassForLevel(getEffectiveLevel({ level: row.level, classLevel: row.class_level })) || row.class_level || 'ALL',
     explanation: row.explanation,
     options: row.options,
     correctAnswer: row.correct_answer,
@@ -230,17 +296,6 @@ function getParticipantLabel(studentName, className) {
   return name || classLabel || 'Tanpa Nama';
 }
 
-function pickRandomQuestions(questions, count) {
-  const shuffled = [...questions];
-
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
-  }
-
-  return shuffled.slice(0, Math.min(count, shuffled.length));
-}
-
 function buildLeaderboard(results) {
   const leaderboardMap = new Map();
 
@@ -280,23 +335,15 @@ function formatDateTime(value) {
   }).format(new Date(value));
 }
 
-// Derive the grade bucket (VII/VIII/IX/ALL) from a class label like "VIII B".
-function getGradeFromClass(className) {
-  const normalized = sanitizeInput(className).toUpperCase();
-  if (normalized.startsWith('VII')) return 'VII';
-  if (normalized.startsWith('VIII')) return 'VIII';
-  if (normalized.startsWith('IX')) return 'IX';
-  return 'ALL';
-}
-
 async function createQuizSession(req, participantName, groupName) {
   const questions = await loadQuestions();
-  const grade = getGradeFromClass(groupName);
-  // Show questions for this grade OR generic "ALL" questions.
-  const gradeQuestions = questions.filter(
-    (question) => question.classLevel === 'ALL' || question.classLevel === grade
+  // Soal harus sesuai level kelas siswa (X=A1, XI=A2, XII=A3), tanpa
+  // duplikat dalam satu sesi, dan tidak mencampur level lain.
+  const selectedQuestions = selectQuestionsForClass(
+    questions,
+    groupName,
+    MAX_QUESTIONS_PER_SESSION
   );
-  const selectedQuestions = pickRandomQuestions(gradeQuestions, MAX_QUESTIONS_PER_SESSION);
 
   req.session.quiz = {
     id: crypto.randomUUID(),
@@ -333,8 +380,10 @@ async function getActiveQuiz(req) {
 function buildQuestionFromForm(body, existingId) {
   const prompt = sanitizeInput(body.prompt);
   const category = sanitizeInput(body.category) || 'General';
-  const level = sanitizeInput(body.level) || 'A1';
-  const classLevel = sanitizeInput(body.classLevel).toUpperCase() || 'ALL';
+  // Level adalah satu-satunya sumber kebenaran: A1 untuk kelas X,
+  // A2 untuk XI, A3 untuk XII. classLevel diturunkan dari level.
+  const level = normalizeLevel(body.level) || 'A1';
+  const classLevel = getClassForLevel(level);
   const explanation = sanitizeInput(body.explanation);
   const options = ['A', 'B', 'C', 'D'].map((key) => ({
     key,
@@ -452,15 +501,15 @@ app.post('/student/start', async (req, res) => {
   const studentName = sanitizeInput(req.body.studentName);
   const className = sanitizeInput(req.body.className);
 
-  if (!studentName || !className) {
-    setFlash(req, 'danger', 'Isi nama siswa dan kelas terlebih dahulu.');
+  if (!studentName || !className || !getLevelForClass(className)) {
+    setFlash(req, 'danger', 'Isi nama siswa dan pilih kelas X, XI, atau XII terlebih dahulu.');
     return res.redirect('/student');
   }
 
   const sessionQuestionCount = await createQuizSession(req, studentName, className);
 
   if (sessionQuestionCount === 0) {
-    setFlash(req, 'warning', 'Belum ada soal tersedia. Guru perlu menambahkan soal dulu.');
+    setFlash(req, 'warning', `Belum ada soal level ${getLevelForClass(className)} untuk kelas ${className}. Guru perlu menambahkan soal level itu dulu.`);
     return res.redirect('/student');
   }
 

@@ -18,18 +18,13 @@
             <input type="text" class="form-control" id="category" name="category" value="<%= question.category || 'General' %>" required>
           </div>
 <div class="col-md-6">
-            <label for="level" class="form-label fw-semibold">Level</label>
-            <input type="text" class="form-control" id="level" name="level" value="<%= question.level || 'A1' %>" required>
-          </div>
-          <div class="col-md-6">
-            <label for="classLevel" class="form-label fw-semibold">Untuk Kelas</label>
-            <select class="form-select" id="classLevel" name="classLevel" required>
-              <% ['ALL', 'VII', 'VIII', 'IX'].forEach((key) => { %>
-                <option value="<%= key %>" <%= String(question.classLevel || 'ALL') === key ? 'selected' : '' %>>
-                  <%= key === 'ALL' ? 'Semua Kelas (VII–IX)' : 'Kelas ' + key %>
-                </option>
+            <label for="level" class="form-label fw-semibold">Level Soal (menentukan kelas)</label>
+            <select class="form-select" id="level" name="level" required>
+              <% [['A1', 'A1 — Kelas X'], ['A2', 'A2 — Kelas XI'], ['A3', 'A3 — Kelas XII']].forEach(([key, label]) => { %>
+                <option value="<%= key %>" <%= String(question.level || 'A1').toUpperCase() === key ? 'selected' : '' %>><%= label %></option>
               <% }) %>
             </select>
+            <div class="form-text">Soal hanya keluar untuk kelas sesuai level ini: A1 untuk X, A2 untuk XI, A3 untuk XII.</div>
           </div>
 
           <div class="col-md-6">
