@@ -9,6 +9,7 @@
       </div>
       <div class="card-body p-4 p-md-5 form-panel">
         <form action="<%= mode === 'create' ? '/teacher/questions/new' : '/teacher/questions/' + question.id + '/edit' %>" method="post" class="row g-4">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <div class="col-12">
             <label for="prompt" class="form-label fw-semibold">Teks Soal</label>
             <textarea class="form-control" id="prompt" name="prompt" rows="3" placeholder="Masukkan pertanyaan" required><%= question.prompt || '' %></textarea>

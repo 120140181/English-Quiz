@@ -46,6 +46,23 @@ await query(`
     );
   `);
 
+  // Catatan percobaan login guru yang gagal, untuk rate limit login.
+  // Disimpan di database karena deployment serverless bisa punya banyak
+  // instance; baris lama dibersihkan saat ada kegagalan baru.
+  await query(`
+    CREATE TABLE IF NOT EXISTS teacher_login_attempts (
+      id BIGSERIAL PRIMARY KEY,
+      ip TEXT NOT NULL,
+      username TEXT NOT NULL,
+      attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await query(`
+    CREATE INDEX IF NOT EXISTS teacher_login_attempts_lookup
+    ON teacher_login_attempts (ip, username, attempted_at);
+  `);
+
   await query(`
     CREATE TABLE IF NOT EXISTS teachers (
       username TEXT PRIMARY KEY,

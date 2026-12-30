@@ -14,6 +14,14 @@ const {
   getLevelForClass,
   selectQuestionsForClass
 } = require('./lib/quiz-selection');
+const {
+  validateStudentName,
+  resolveSessionSecret,
+  evaluateLoginRateLimit,
+  LOGIN_WINDOW_MS,
+  createCsrfToken,
+  isValidCsrfToken
+} = require('./lib/security');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -25,6 +33,11 @@ const MAX_QUESTIONS_PER_SESSION = 10;
 const DEFAULT_TEACHER_USERNAME = process.env.TEACHER_USERNAME || 'guru';
 const DEFAULT_TEACHER_PASSWORD = process.env.TEACHER_PASSWORD;
 
+// Produksi = deploy Vercel atau NODE_ENV=production. Di produksi,
+// SESSION_SECRET wajib kuat (lihat resolveSessionSecret) dan cookie
+// session hanya dikirim lewat HTTPS.
+const IS_PRODUCTION = Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
+
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
   return { salt, passwordHash: derivedKey };
@@ -35,6 +48,10 @@ function verifyPassword(password, salt, passwordHash) {
   const expected = Buffer.from(passwordHash, 'hex');
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
+
+// Hash dummy untuk menyamakan waktu respons login saat username salah /
+// akun belum ada, supaya tidak ketahuan dari timing apakah username benar.
+const DUMMY_PASSWORD = hashPassword(crypto.randomBytes(32).toString('hex'));
 
 async function ensureTeacherAccount() {
   const result = await query('SELECT username FROM teachers WHERE username = $1', [DEFAULT_TEACHER_USERNAME]);
@@ -258,6 +275,38 @@ async function getTeacherAccount() {
   };
 }
 
+// Rate limit login guru disimpan di PostgreSQL (bukan memori proses),
+// karena deployment Vercel/serverless bisa menjalankan banyak instance.
+async function getRecentLoginFailures(ip, username) {
+  const since = new Date(Date.now() - LOGIN_WINDOW_MS);
+  const result = await query(
+    `SELECT attempted_at FROM teacher_login_attempts
+     WHERE ip = $1 AND username = $2 AND attempted_at > $3
+     ORDER BY attempted_at ASC`,
+    [ip, username, since]
+  );
+  return result.rows.map((row) => row.attempted_at);
+}
+
+async function recordLoginFailure(ip, username) {
+  await query(
+    'INSERT INTO teacher_login_attempts (ip, username) VALUES ($1, $2)',
+    [ip, username]
+  );
+  // Bersihkan catatan lama sekalian supaya tabel tidak tumbuh terus.
+  await query(
+    'DELETE FROM teacher_login_attempts WHERE attempted_at <= $1',
+    [new Date(Date.now() - LOGIN_WINDOW_MS)]
+  );
+}
+
+async function clearLoginFailures(ip, username) {
+  await query(
+    'DELETE FROM teacher_login_attempts WHERE ip = $1 AND username = $2',
+    [ip, username]
+  );
+}
+
 function setFlash(req, type, message) {
   req.session.flash = { type, message };
 }
@@ -421,8 +470,41 @@ function ensureDbReady() {
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+// Di belakang proxy Vercel, req.ip harus membaca IP asli siswa/guru
+// (dipakai rate limit login) dan cookie secure mengenali HTTPS.
+if (IS_PRODUCTION) {
+  app.set('trust proxy', 1);
+}
 
 app.use(express.urlencoded({ extended: true }));
+
+// Header keamanan dasar. CSP mengizinkan CDN yang memang dipakai halaman
+// (Bootstrap, SweetAlert2, confetti, Google Fonts) dan script/style inline
+// yang sudah ada, tetapi melarang object/embed, framing dari situs lain,
+// dan form dikirim ke origin lain.
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.set(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+      "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
+      "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
+      "img-src 'self' data:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'"
+    ].join('; ')
+  );
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use((req, res, next) => {
@@ -439,16 +521,49 @@ app.use(
       tableName: 'session',
       createTableIfMissing: true
     }),
-    secret: process.env.SESSION_SECRET || 'web-quiz-secret',
+    // Tanpa fallback tertulis di kode: produksi wajib SESSION_SECRET kuat,
+    // lokal memakai secret acak per proses bila belum di-set.
+    secret: resolveSessionSecret({
+      envSecret: process.env.SESSION_SECRET,
+      isProduction: IS_PRODUCTION
+    }),
     resave: false,
     saveUninitialized: false,
     cookie: {
       maxAge: 1000 * 60 * 60 * 24 * 7,
       httpOnly: true,
-      sameSite: 'lax'
+      sameSite: 'lax',
+      // Hanya lewat HTTPS di produksi (Vercel); lokal HTTP tetap bisa login.
+      secure: IS_PRODUCTION
     }
   })
 );
+
+// Token CSRF untuk form guru yang mengubah data (login, logout, tambah/
+// edit/hapus soal, reset ranking). Token dibuat malas (lazy) saat view
+// membutuhkannya, supaya pengunjung biasa tidak dibuatkan session.
+app.use((req, res, next) => {
+  Object.defineProperty(res.locals, 'csrfToken', {
+    enumerable: true,
+    get() {
+      if (!req.session.csrfToken) {
+        req.session.csrfToken = createCsrfToken();
+      }
+      return req.session.csrfToken;
+    }
+  });
+
+  if (req.method === 'POST' && req.path.startsWith('/teacher/')) {
+    if (!isValidCsrfToken(req.session.csrfToken, req.body && req.body._csrf)) {
+      return res.status(403).send(
+        'Permintaan ditolak demi keamanan (token CSRF tidak valid). '
+        + 'Muat ulang halaman sebelumnya lalu coba lagi.'
+      );
+    }
+  }
+
+  return next();
+});
 
 app.use((req, res, next) => {
   res.locals.flash = req.session.flash || null;
@@ -498,11 +613,17 @@ app.post('/student/start', async (req, res) => {
     return res.redirect('/teacher');
   }
 
-  const studentName = sanitizeInput(req.body.studentName);
+  const nameCheck = validateStudentName(req.body.studentName);
+  const studentName = nameCheck.name;
   const className = sanitizeInput(req.body.className);
 
-  if (!studentName || !className || !getLevelForClass(className)) {
-    setFlash(req, 'danger', 'Isi nama siswa dan pilih kelas X, XI, atau XII terlebih dahulu.');
+  if (!nameCheck.ok) {
+    setFlash(req, 'danger', nameCheck.message);
+    return res.redirect('/student');
+  }
+
+  if (!className || !getLevelForClass(className)) {
+    setFlash(req, 'danger', 'Pilih kelas X, XI, atau XII terlebih dahulu.');
     return res.redirect('/student');
   }
 
@@ -639,23 +760,70 @@ app.get('/teacher/login', (req, res) => {
 
 app.post('/teacher/login', async (req, res) => {
   const username = sanitizeInput(req.body.username);
-  const password = sanitizeInput(req.body.password);
-  const teacher = await getTeacherAccount();
+  // Password tidak di-trim: yang diverifikasi harus persis yang diketik.
+  const password = String(req.body.password || '');
+  const ip = req.ip || 'unknown';
 
-  if (!teacher || username !== teacher.username || !verifyPassword(password, teacher.salt, teacher.passwordHash)) {
+  // Batasi percobaan login gagal per IP+username (5x / 15 menit).
+  const failures = await getRecentLoginFailures(ip, username);
+  const rateLimit = evaluateLoginRateLimit(failures);
+  if (rateLimit.blocked) {
+    const minutes = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 60000));
+    setFlash(
+      req,
+      'danger',
+      `Terlalu banyak percobaan login gagal. Coba lagi sekitar ${minutes} menit lagi.`
+    );
+    return res.redirect('/teacher/login');
+  }
+
+  const teacher = await getTeacherAccount();
+  const credentialsValid = Boolean(teacher)
+    && username === teacher.username
+    && verifyPassword(password, teacher.salt, teacher.passwordHash);
+
+  if (!credentialsValid) {
+    if (!teacher || username !== teacher.username) {
+      // Samakan waktu respons dengan jalur password salah.
+      verifyPassword(password, DUMMY_PASSWORD.salt, DUMMY_PASSWORD.passwordHash);
+    }
+    await recordLoginFailure(ip, username);
     setFlash(req, 'danger', 'Username atau password guru tidak cocok.');
     return res.redirect('/teacher/login');
   }
 
-  req.session.teacher = { username: teacher.username };
-  setFlash(req, 'success', 'Berhasil login sebagai guru.');
-  return res.redirect('/teacher');
+  await clearLoginFailures(ip, username);
+
+  // Regenerasi session setelah login untuk mencegah session fixation:
+  // session id lama (sebelum login) tidak dipakai lagi.
+  return req.session.regenerate((regenerateError) => {
+    if (regenerateError) {
+      console.error('Gagal meregenerasi session saat login guru:', regenerateError);
+      return res.status(500).send('Login gagal karena masalah session. Coba lagi.');
+    }
+    req.session.teacher = { username: teacher.username };
+    setFlash(req, 'success', 'Berhasil login sebagai guru.');
+    return req.session.save((saveError) => {
+      if (saveError) {
+        console.error('Gagal menyimpan session saat login guru:', saveError);
+        return res.status(500).send('Login gagal karena masalah session. Coba lagi.');
+      }
+      return res.redirect('/teacher');
+    });
+  });
 });
 
 app.post('/teacher/logout', requireTeacher, (req, res) => {
-  req.session.teacher = null;
-  setFlash(req, 'info', 'Anda sudah keluar dari akun guru.');
-  return res.redirect('/');
+  // Regenerasi session setelah logout: session guru lama dibuang seluruhnya,
+  // bukan hanya flag teacher-nya.
+  return req.session.regenerate((regenerateError) => {
+    if (regenerateError) {
+      console.error('Gagal meregenerasi session saat logout guru:', regenerateError);
+      req.session.teacher = null;
+    }
+    setFlash(req, 'info', 'Anda sudah keluar dari akun guru.');
+    return req.session.save(() => res.redirect('/'));
+  });
 });
 
 app.post('/teacher/ranking/reset', requireTeacher, async (req, res) => {
