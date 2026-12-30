@@ -140,31 +140,54 @@ window.quizTimerStart = startQuestionTimer;
     }
   }
 
+  // Baris leaderboard dibangun dengan createElement + textContent, BUKAN
+  // innerHTML: label berasal dari nama siswa, jadi markup HTML di nama
+  // (termasuk data lama yang sudah tersimpan di database) harus tampil
+  // sebagai teks biasa, tidak boleh dieksekusi browser siswa lain.
   const renderRanking = (ranking) => {
     if (!rankingPanel) {
       return;
     }
 
-    rankingPanel.innerHTML = '';
+    rankingPanel.replaceChildren();
 
     if (!ranking.length) {
-      rankingPanel.innerHTML = '<div class="text-muted">Belum ada ranking.</div>';
+      const empty = document.createElement('div');
+      empty.className = 'text-muted';
+      empty.textContent = 'Belum ada ranking.';
+      rankingPanel.appendChild(empty);
       return;
     }
 
     ranking.slice(0, 10).forEach((item, index) => {
       const row = document.createElement('div');
       row.className = 'ranking-item';
-      row.innerHTML = `
-        <div class="ranking-left">
-          <span class="ranking-position">${index + 1}</span>
-          <div>
-            <div class="fw-semibold">${item.label}</div>
-            <div class="small text-muted">${item.attempts} percobaan</div>
-          </div>
-        </div>
-        <div class="ranking-score">${item.averageScore}%</div>
-      `;
+
+      const left = document.createElement('div');
+      left.className = 'ranking-left';
+
+      const position = document.createElement('span');
+      position.className = 'ranking-position';
+      position.textContent = String(index + 1);
+
+      const textWrap = document.createElement('div');
+
+      const label = document.createElement('div');
+      label.className = 'fw-semibold';
+      label.textContent = item.label == null ? '' : String(item.label);
+
+      const attempts = document.createElement('div');
+      attempts.className = 'small text-muted';
+      attempts.textContent = `${Number(item.attempts) || 0} percobaan`;
+
+      textWrap.append(label, attempts);
+      left.append(position, textWrap);
+
+      const score = document.createElement('div');
+      score.className = 'ranking-score';
+      score.textContent = `${Number(item.averageScore) || 0}%`;
+
+      row.append(left, score);
       rankingPanel.appendChild(row);
     });
   };

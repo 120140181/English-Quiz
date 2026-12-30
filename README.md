@@ -73,7 +73,7 @@ git push -u origin main
 | Key | Value |
 |-----|-------|
 | `DATABASE_URL` | Connection string dari Neon |
-| `SESSION_SECRET` | String acak panjang (min. 32 karakter) |
+| `SESSION_SECRET` | **Wajib.** String acak panjang (min. 32 karakter). Aplikasi gagal start di produksi bila kosong/terlalu pendek |
 | `TEACHER_USERNAME` | Username guru (contoh: `yuliatin`) |
 | `TEACHER_PASSWORD` | Password guru Anda |
 
@@ -93,7 +93,9 @@ git push -u origin main
 # 1. Install dependencies
 npm install
 
-# 2. Buat file .env (salin dari .env.example) dan isi DATABASE_URL
+# 2. Buat file .env (salin dari .env.example), isi DATABASE_URL dan
+#    SESSION_SECRET (string acak min. 32 karakter; wajib di produksi,
+#    untuk lokal boleh kosong tetapi akan ada peringatan)
 cp .env.example .env
 
 # 3. Jalankan aplikasi
@@ -103,6 +105,8 @@ npm start
 Buka **http://localhost:3000** di browser Anda.
 
 > 💡 Kredensial guru dibuat otomatis saat database pertama kali diinisialisasi, dari `TEACHER_USERNAME` dan `TEACHER_PASSWORD`.
+>
+> 🔐 Jangan pernah commit file `.env` atau file berisi kredensial/hash password. `SESSION_SECRET` di Vercel wajib terisi string acak minimal 32 karakter; tanpa itu aplikasi menolak start di produksi.
 
 ---
 

@@ -38,6 +38,7 @@
             <li class="nav-item"><a class="nav-link <%= activePage === 'teacher' ? 'active' : '' %>" href="/teacher">Dashboard</a></li>
 <li class="nav-item ms-lg-2">
               <form action="/teacher/logout" method="post" class="d-inline" data-logout-form>
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <button class="btn btn-outline-light btn-sm px-3" type="submit">Logout Guru</button>
               </form>
             </li>
