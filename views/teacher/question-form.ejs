@@ -21,11 +21,11 @@
 <div class="col-md-6">
             <label for="level" class="form-label fw-semibold">Level Soal (menentukan kelas)</label>
             <select class="form-select" id="level" name="level" required>
-              <% [['A1', 'A1 — Kelas X'], ['A2', 'A2 — Kelas XI'], ['A3', 'A3 — Kelas XII']].forEach(([key, label]) => { %>
+              <% [['A1', 'A1 — Kelas VII'], ['A2', 'A2 — Kelas VIII'], ['A3', 'A3 — Kelas IX']].forEach(([key, label]) => { %>
                 <option value="<%= key %>" <%= String(question.level || 'A1').toUpperCase() === key ? 'selected' : '' %>><%= label %></option>
               <% }) %>
             </select>
-            <div class="form-text">Soal hanya keluar untuk kelas sesuai level ini: A1 untuk X, A2 untuk XI, A3 untuk XII.</div>
+            <div class="form-text">Soal hanya keluar untuk kelas sesuai level ini: A1 untuk VII, A2 untuk VIII, A3 untuk IX.</div>
           </div>
 
           <div class="col-md-6">
