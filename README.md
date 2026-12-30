@@ -1,144 +1,132 @@
 <div align="center">
 
-# 📝 Web Quiz Bahasa Inggris
+# English Quiz SMP
 
-**Aplikasi kuis interaktif Bahasa Inggris untuk siswa SMP kelas VII, VIII, dan IX** — dibangun dengan Express.js, EJS, dan PostgreSQL.
+**Kuis Bahasa Inggris untuk siswa SMP kelas VII, VIII, dan IX — soal otomatis sesuai level kelas, guru tinggal pakai.**
 
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Express](https://img.shields.io/badge/Express.js-4.x-000000?style=for-the-badge&logo=express&logoColor=white)
-![EJS](https://img.shields.io/badge/EJS-3.x-B4CA65?style=for-the-badge&logo=ejs&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
-![Vercel](https://img.shields.io/badge/Deploy%20on-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
-![Neon](https://img.shields.io/badge/Database-Neon-00E599?style=for-the-badge&logo=neon&logoColor=white)
+Siswa kelas VII mendapat soal level A1, kelas VIII level A2, dan kelas IX level A3. Level tidak dicampur, jadi setiap siswa diuji sesuai tahap belajarnya.
+
+### 👉 [Coba Demo Langsung](https://quiz-pgri-6.vercel.app)
+
+<!-- TODO pemilik: tambahkan screenshot di sini, misalnya:
+![Halaman utama](docs/screenshot-beranda.png)
+![Kuis siswa](docs/screenshot-kuis.png)
+![Hasil dan leaderboard](docs/screenshot-hasil.png)
+Ambil dari aplikasi demo tanpa menampilkan data pribadi siswa. -->
 
 </div>
 
 ---
 
-## ✨ Fitur Utama
+## Masalah yang Sering Dihadapi Guru
 
-| Fitur | Deskripsi |
-|-------|-----------|
-| 🎯 **Quiz Interaktif** | 10 soal acak per sesi, tanpa soal berulang, sesuai level kelas: VII = A1, VIII = A2, IX = A3 |
-| 👩‍🏫 **Dashboard Guru** | Tambah, edit, dan hapus soal dengan mudah |
-| 🔐 **Login Aman** | Password di-hash dengan `scrypt` + salt |
-| 🏆 **Leaderboard** | Papan peringkat & riwayat hasil quiz |
-| 💾 **Data Persisten** | Tersimpan di PostgreSQL (Neon) — tidak hilang saat redeploy |
-| 🔄 **Session Database** | Session tersimpan di DB — cocok untuk serverless Vercel |
+- Membuat soal berbeda untuk kelas VII, VIII, dan IX memakan waktu, apalagi levelnya harus pas: terlalu mudah membosankan, terlalu sulit membuat siswa menyerah.
+- Mengoreksi jawaban satu per satu dan menyusun peringkat kelas dilakukan manual.
+- Latihan soal yang sama untuk semua siswa membuat siswa cepat hafal jawaban, bukan paham materinya.
+- Aplikasi kuis generik tidak mengenal pembagian level kelas di sekolah Anda, dan tidak ada yang mendampingi saat ada kendala.
+
+**English Quiz SMP** menyelesaikan itu dalam satu aplikasi web yang siap dipakai di kelas: siswa membuka tautan, mengisi nama dan kelas, lalu langsung mengerjakan kuis. Guru mengelola soal dari dashboard dan melihat peringkat siswa secara langsung.
+
+## Fitur untuk Siswa
+
+| Fitur | Manfaat |
+|---|---|
+| 🎯 **Soal sesuai level kelas** | Kelas VII hanya mendapat soal A1, VIII hanya A2, IX hanya A3 — tidak dicampur dengan level lain |
+| 🔀 **10 soal acak per sesi** | Urutan dan pilihan soal berbeda tiap siswa, tanpa soal berulang dalam satu sesi |
+| ⏱️ **Timer 20 detik per soal** | Melatih kecepatan dan ketepatan, suasana kuis terasa seperti permainan |
+| 📝 **Rekap jawaban jelas** | Setelah selesai, siswa melihat jawaban sendiri dan jawaban benar dalam format abjad + teks, misalnya "A. was" |
+| 🏆 **Live Leaderboard** | Papan peringkat teratas yang terbarui otomatis tanpa perlu memuat ulang halaman |
+
+## Fitur untuk Guru
+
+| Fitur | Manfaat |
+|---|---|
+| 👩‍🏫 **Dashboard kelola soal** | Tambah, edit, dan hapus soal sendiri, lengkap dengan pilihan level A1/A2/A3 |
+| 📚 **Bank soal awal 65 soal** | 38 soal A1, 12 soal A2, dan 15 soal A3 siap pakai sejak hari pertama, bisa ditambah kapan saja |
+| 🔄 **Reset ranking** | Bersihkan papan peringkat untuk memulai periode atau lomba baru |
+| 💾 **Data tersimpan aman** | Soal dan hasil kuis tersimpan di database PostgreSQL, tidak hilang saat aplikasi diperbarui |
+
+## Keamanan
+
+Aplikasi ini dirancang agar aman dipakai siswa dan guru:
+
+- Password guru disimpan ter-hash dengan `scrypt` + salt, tidak pernah disimpan sebagai teks biasa.
+- Login guru dilengkapi pembatasan percobaan (rate limit) untuk menahan tebakan password berulang.
+- Formulir penting dilindungi token CSRF.
+- Nama siswa divalidasi sehingga masukan berbahaya seperti kode HTML/script ditolak dan tidak bisa tampil di leaderboard.
+- Session produksi wajib memakai `SESSION_SECRET` acak minimal 32 karakter; aplikasi menolak berjalan di produksi bila secret belum dipasang dengan benar.
+
+## Paket Layanan
+
+Produk ini ditawarkan sebagai paket siap pakai untuk sekolah dan bimbingan belajar, bukan sekadar file aplikasi:
+
+- **Pemasangan dan penyesuaian** — aplikasi dipasang dengan nama dan identitas sekolah Anda.
+- **Bank soal awal** — 65 soal Bahasa Inggris berlevel A1–A3 siap digunakan, dapat dikembangkan bersama guru.
+- **Training guru** — pendampingan memakai dashboard, menambah soal, dan membaca hasil kuis.
+- **Maintenance** — pemantauan, pembaruan, dan bantuan bila ada kendala selama masa layanan.
+- **Fitur custom** — kebutuhan khusus sekolah dapat dibahas sebagai pengembangan tambahan.
+
+Harga paket disesuaikan dengan kebutuhan dan jumlah pengguna sekolah Anda. Silakan hubungi kami untuk demo dan penawaran:
+
+**📱 WhatsApp: [nomor WA]**
+
+## Teknologi
+
+Dibangun dengan Node.js + Express.js, template EJS, database PostgreSQL (Neon), dan hosting Vercel. Ringan dibuka dari browser HP maupun komputer, tanpa perlu memasang aplikasi tambahan.
 
 ---
 
-## 🛠️ Teknologi
+<details>
+<summary><strong>Untuk Pengembang: Menjalankan dan Deploy</strong></summary>
 
-- **Backend:** Node.js + Express.js
-- **Template:** EJS
-- **Database:** PostgreSQL (via [Neon](https://neon.tech) — gratis, tanpa kartu kredit)
-- **Session Store:** `connect-pg-simple` (session di database)
-- **Hosting:** [Vercel](https://vercel.com) — gratis, tanpa kartu kredit
-
----
-
-## 🚀 Panduan Deployment (Vercel + Neon)
-
-> **100% Gratis — tanpa kartu kredit!** 🎉
-
-### Langkah 1: Setup Database di Neon
-
-1. Daftar di [neon.tech](https://neon.tech) (gratis, tanpa kartu kredit)
-2. Klik **Create a project** → beri nama → pilih region → **Create**
-3. Salin **Connection string**:
-   
-```
-   postgresql://<user>:<password>@<host>/<dbname>?sslmode=require
-   
-```
-
-### Langkah 2: Upload ke GitHub
+### Menjalankan secara lokal
 
 ```bash
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-git remote add origin https://github.com/<username>/<repo>.git
-git push -u origin main
-```
-
-### Langkah 3: Deploy di Vercel
-
-1. Login ke [vercel.com](https://vercel.com) (bisa pakai akun GitHub)
-2. Klik **Add New...** → **Project** → pilih repository Anda
-3. Tambahkan **Environment Variables**:
-
-| Key | Value |
-|-----|-------|
-| `DATABASE_URL` | Connection string dari Neon |
-| `SESSION_SECRET` | **Wajib.** String acak panjang (min. 32 karakter). Aplikasi gagal start di produksi bila kosong/terlalu pendek |
-| `TEACHER_USERNAME` | Username guru (contoh: `yuliatin`) |
-| `TEACHER_PASSWORD` | Password guru Anda |
-
-4. Klik **Deploy** 🎉
-
-### Langkah 4: Verifikasi
-
-- 🌐 Buka URL aplikasi: `https://<app>.vercel.app`
-- 👩‍🏫 Login guru di `/teacher/login`
-- 🎯 Coba quiz siswa di `/student`
-
----
-
-## 💻 Menjalankan Secara Lokal
-
-```bash
-# 1. Install dependencies
 npm install
-
-# 2. Buat file .env (salin dari .env.example), isi DATABASE_URL dan
-#    SESSION_SECRET (string acak min. 32 karakter; wajib di produksi,
-#    untuk lokal boleh kosong tetapi akan ada peringatan)
 cp .env.example .env
-
-# 3. Jalankan aplikasi
 npm start
 ```
 
-Buka **http://localhost:3000** di browser Anda.
+Buka **http://localhost:3000** di browser.
 
-> 💡 Kredensial guru dibuat otomatis saat database pertama kali diinisialisasi, dari `TEACHER_USERNAME` dan `TEACHER_PASSWORD`.
->
-> 🔐 Jangan pernah commit file `.env` atau file berisi kredensial/hash password. `SESSION_SECRET` di Vercel wajib terisi string acak minimal 32 karakter; tanpa itu aplikasi menolak start di produksi.
+### Environment variables wajib
 
----
+| Key | Keterangan |
+|---|---|
+| `DATABASE_URL` | Connection string PostgreSQL (Neon) |
+| `SESSION_SECRET` | **Wajib di produksi.** String acak minimal 32 karakter; aplikasi gagal start di produksi bila kosong/terlalu pendek |
+| `TEACHER_USERNAME` | Username akun guru pertama |
+| `TEACHER_PASSWORD` | Password akun guru pertama |
 
-## 📁 Struktur Proyek
+Kredensial guru dibuat otomatis saat database pertama kali diinisialisasi, dari `TEACHER_USERNAME` dan `TEACHER_PASSWORD`. Jangan pernah commit file `.env` atau file berisi kredensial/hash password.
+
+### Struktur proyek
 
 ```
-├── 📄 app.js                 # Server Express + routing (kompatibel Vercel)
-├── 📄 db.js                  # Koneksi & inisialisasi PostgreSQL
-├── 📄 package.json
-├── 📄 vercel.json            # Konfigurasi deploy Vercel
-├── 📄 .env.example           # Template environment variables
-├── 📂 data/
-│   └── 📄 seed-questions.js  # Bank soal awal (65 soal: 38 A1, 12 A2, 15 A3)
-├── 📂 public/                # File statis (CSS, JS)
-│   ├── 📂 css/
-│   └── 📂 js/
-└── 📂 views/                 # Template EJS
-    ├── 📂 partials/
-    ├── 📂 student/
-    └── 📂 teacher/
+├── app.js                 # Server Express + routing (kompatibel Vercel)
+├── db.js                  # Koneksi & inisialisasi PostgreSQL
+├── lib/                   # Logika pemilihan soal & keamanan
+├── data/
+│   └── seed-questions.js  # Bank soal awal (65 soal: 38 A1, 12 A2, 15 A3)
+├── public/                # File statis (CSS, JS)
+└── views/                 # Template EJS
+    ├── partials/
+    ├── student/
+    └── teacher/
 ```
 
----
+</details>
 
-## 📜 Lisensi
+## Lisensi
 
-Proyek ini dibuat untuk keperluan pembelajaran Bahasa Inggris. Silakan digunakan dan dikembangkan lebih lanjut. 😊
+© Pemilik produk. English Quiz SMP adalah produk komersial; kode dan materi di repositori ini tidak dilisensikan untuk penggunaan bebas. Sekolah atau lembaga lain yang ingin menggunakan produk ini dipersilakan menghubungi pemilik untuk kesepakatan penggunaan.
 
 ---
 
 <div align="center">
 
-**Dibuat dengan ❤️ untuk siswa**
+**English Quiz SMP — latihan Bahasa Inggris yang sesuai level, seru untuk siswa, ringan untuk guru.**
+
+[🌐 Coba Demo](https://quiz-pgri-6.vercel.app) · 📱 WhatsApp: [nomor WA]
 
 </div>
