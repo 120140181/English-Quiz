@@ -27,8 +27,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 const MAX_QUESTIONS_PER_SESSION = 10;
-// Kelas siswa X/XI/XII; pemetaan ke level soal ada di lib/quiz-selection.js
-// (X -> A1, XI -> A2, XII -> A3).
+// Kelas siswa SMP VII/VIII/IX; pemetaan ke level soal ada di
+// lib/quiz-selection.js (VII -> A1, VIII -> A2, IX -> A3).
 
 const DEFAULT_TEACHER_USERNAME = process.env.TEACHER_USERNAME || 'guru';
 const DEFAULT_TEACHER_PASSWORD = process.env.TEACHER_PASSWORD;
@@ -125,7 +125,8 @@ async function ensureSeedQuestions() {
 }
 
 // Migrasi aman data lama: soal dengan level tidak valid diturunkan dari
-// class_level lama (VII->A1, VIII->A2, IX->A3, X->A1, XI->A2, XII->A3),
+// class_level lama (VII->A1, VIII->A2, IX->A3, dan nilai X/XI/XII yang
+// sempat masuk produksi -> A1/A2/A3),
 // lalu class_level diselaraskan mengikuti level (satu sumber kebenaran).
 // Soal "ALL" tanpa level valid dibiarkan dan tidak akan keluar sampai guru
 // mengatur levelnya di dashboard.
@@ -147,16 +148,16 @@ async function migrateLegacyQuestionLevels() {
   await query(`
     UPDATE questions
     SET class_level = CASE UPPER(level)
-      WHEN 'A1' THEN 'X'
-      WHEN 'A2' THEN 'XI'
-      WHEN 'A3' THEN 'XII'
+      WHEN 'A1' THEN 'VII'
+      WHEN 'A2' THEN 'VIII'
+      WHEN 'A3' THEN 'IX'
       ELSE class_level
     END
     WHERE UPPER(COALESCE(level, '')) IN ('A1', 'A2', 'A3')
       AND class_level IS DISTINCT FROM CASE UPPER(level)
-        WHEN 'A1' THEN 'X'
-        WHEN 'A2' THEN 'XI'
-        WHEN 'A3' THEN 'XII'
+        WHEN 'A1' THEN 'VII'
+        WHEN 'A2' THEN 'VIII'
+        WHEN 'A3' THEN 'IX'
       END
   `);
 }
@@ -386,7 +387,7 @@ function formatDateTime(value) {
 
 async function createQuizSession(req, participantName, groupName) {
   const questions = await loadQuestions();
-  // Soal harus sesuai level kelas siswa (X=A1, XI=A2, XII=A3), tanpa
+  // Soal harus sesuai level kelas siswa (VII=A1, VIII=A2, IX=A3), tanpa
   // duplikat dalam satu sesi, dan tidak mencampur level lain.
   const selectedQuestions = selectQuestionsForClass(
     questions,
@@ -429,8 +430,8 @@ async function getActiveQuiz(req) {
 function buildQuestionFromForm(body, existingId) {
   const prompt = sanitizeInput(body.prompt);
   const category = sanitizeInput(body.category) || 'General';
-  // Level adalah satu-satunya sumber kebenaran: A1 untuk kelas X,
-  // A2 untuk XI, A3 untuk XII. classLevel diturunkan dari level.
+  // Level adalah satu-satunya sumber kebenaran: A1 untuk kelas VII,
+  // A2 untuk VIII, A3 untuk IX. classLevel diturunkan dari level.
   const level = normalizeLevel(body.level) || 'A1';
   const classLevel = getClassForLevel(level);
   const explanation = sanitizeInput(body.explanation);
@@ -622,8 +623,8 @@ app.post('/student/start', async (req, res) => {
     return res.redirect('/student');
   }
 
-  if (!className || !getLevelForClass(className)) {
-    setFlash(req, 'danger', 'Pilih kelas X, XI, atau XII terlebih dahulu.');
+  if (!CLASS_OPTIONS.includes(className)) {
+    setFlash(req, 'danger', 'Pilih kelas VII, VIII, atau IX terlebih dahulu.');
     return res.redirect('/student');
   }
 

@@ -2,7 +2,7 @@
 
 # 📝 Web Quiz Bahasa Inggris
 
-**Aplikasi kuis interaktif Bahasa Inggris untuk siswa kelas X, XI, dan XII** — dibangun dengan Express.js, EJS, dan PostgreSQL.
+**Aplikasi kuis interaktif Bahasa Inggris untuk siswa SMP kelas VII, VIII, dan IX** — dibangun dengan Express.js, EJS, dan PostgreSQL.
 
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express.js-4.x-000000?style=for-the-badge&logo=express&logoColor=white)
@@ -19,7 +19,7 @@
 
 | Fitur | Deskripsi |
 |-------|-----------|
-| 🎯 **Quiz Interaktif** | 10 soal acak per sesi, tanpa soal berulang, sesuai level kelas: X = A1, XI = A2, XII = A3 |
+| 🎯 **Quiz Interaktif** | 10 soal acak per sesi, tanpa soal berulang, sesuai level kelas: VII = A1, VIII = A2, IX = A3 |
 | 👩‍🏫 **Dashboard Guru** | Tambah, edit, dan hapus soal dengan mudah |
 | 🔐 **Login Aman** | Password di-hash dengan `scrypt` + salt |
 | 🏆 **Leaderboard** | Papan peringkat & riwayat hasil quiz |
